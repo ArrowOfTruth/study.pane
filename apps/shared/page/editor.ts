@@ -7,8 +7,10 @@ import {el, icon, its as targetOf} from './el.ts';
 import {keyTip} from '../rules/keys.ts';
 import * as notebook from '../rules/notebook.ts';
 import {sure} from '../rules/sure.ts';
+import {same as sameIn, together} from '../rules/together.ts';
 import type {Course, Side} from '../rules/list.ts';
 import type {Note} from '../rules/notebook.ts';
+import type {Line} from '../rules/together.ts';
 
 /** The note that's open, as it is by now. */
 export interface Open {
@@ -102,7 +104,8 @@ const same = (css: string | null | undefined, name: string) => {
  */
 function clean(html: string, pasted?: boolean) {
   const from = new DOMParser().parseFromString(
-    html.replaceAll(/<[^>]+>/g, t => t.replaceAll(/\son\w+\s*=/gi, ' data-x=')),
+    // in a body of its own, or a space that it begins with is left out
+    `<body>${html.replaceAll(/<[^>]+>/g, t => t.replaceAll(/\son\w+\s*=/gi, ' data-x='))}`,
     'text/html',
   ).body;
   const out = document.createElement('div');
@@ -244,6 +247,8 @@ let later: ReturnType<typeof setTimeout> | 0 = 0;
 let since = 0;
 // unkept: something typed couldn't be kept yet. retry: when it's tried again
 let unkept = false;
+// kept: when this page last put the note in this device's file
+let kept = 0;
 let retry: ReturnType<typeof setTimeout> | 0 = 0;
 /** The page that's typed on, which is there while anything here is used. */
 const sheetNow = () => sure(page, 'the page');
@@ -510,20 +515,25 @@ const focus = () => {
   selection().collapseToEnd();
   seen();
 };
-/** The line you're on stays in sight, above the keyboard too. */
-function seen() {
+/** Where on the screen the cursor is, if it's on the page. */
+function cursorAt(): DOMRect | null {
   const s = selection();
   const n = s.rangeCount && s.anchorNode;
-  if (!n || !sheetNow().contains(n)) return;
-  const all = sure(sheetNow().parentElement, 'the paper');
+  if (!n || !sheetNow().contains(n)) return null;
   const near =
     n instanceof Element
       ? (n.childNodes[s.anchorOffset] ?? n)
       : n.parentElement;
-  const r =
+  return (
     s.getRangeAt(0).getClientRects()[0] ??
-    (near instanceof Element ? near.getBoundingClientRect() : undefined);
+    (near instanceof Element ? near.getBoundingClientRect() : null)
+  );
+}
+/** The line you're on stays in sight, above the keyboard too. */
+function seen() {
+  const r = cursorAt();
   if (!r) return;
+  const all = sure(sheetNow().parentElement, 'the paper');
   const a = all.getBoundingClientRect();
   const low = Math.min(
     a.bottom,
@@ -558,6 +568,236 @@ document.addEventListener('selectionchange', () => {
   }
 });
 
+/** What's typed, as it's kept. */
+const typedNow = () =>
+  page?.textContent.trim() ? clean(sheetNow().innerHTML) : '';
+/** A place in the page, as the browser says it. */
+type Spot = readonly [node: Node, offset: number];
+/**
+ * What makes up a line: a block, or what stands beside each other outside of
+ * any, which the browser's editing can leave under a list.
+ */
+type Row = readonly ChildNode[];
+const isBlock = (x: Node | undefined) =>
+  x instanceof Element && Object.hasOwn(BLOCKS, x.tagName);
+function rowsOf(all: Node): Row[] {
+  const out: ChildNode[][] = [];
+  let isOpen = false;
+  for (const x of all.childNodes) {
+    if (isOpen && !isBlock(x)) out.at(-1)?.push(x);
+    else out.push([x]);
+    isOpen = !isBlock(x) && x.nodeName !== 'BR';
+  }
+  return out;
+}
+/** A note's lines. An empty one has one too: you type in it. */
+function linesOf(html: string) {
+  const all = document.createElement('div');
+  all.innerHTML = html || '<div><br></div>';
+  return rowsOf(all).map(x => lineOf(x));
+}
+const lineOf = (x: Row) => {
+  const all = document.createElement('div');
+  all.append(...x.map(y => y.cloneNode(true)));
+  return clean(all.innerHTML);
+};
+/** Which line a place on the page is in, or -1. */
+function rowAt(rows: readonly Row[], [x, offset]: Spot) {
+  const at = x === page ? (x.childNodes[offset] ?? x.lastChild) : x;
+  return at ? rows.findIndex(row => row.some(y => y.contains(at))) : -1;
+}
+/** The letters of some lines, with a mark where each line or item starts. */
+interface Letters {
+  readonly all: readonly string[];
+  /** The place after each. */
+  readonly after: readonly Spot[];
+  /** How many there are before something in them, and before what's after it. */
+  readonly around: ReadonlyMap<Node, readonly [from: number, to: number]>;
+}
+function lettersOf(lines1: readonly Node[]): Letters {
+  const all: string[] = [];
+  const after: Spot[] = [];
+  const around = new Map<Node, readonly [number, number]>();
+  const walk = (x: Node) => {
+    const from = all.length;
+    if (x instanceof Text) {
+      for (const [n, c] of x.data.split('').entries()) {
+        all.push(c);
+        after.push([x, n + 1]);
+      }
+    } else if (/^(?:LI|DIV|H2|H3)$/.test(x.nodeName)) {
+      all.push('\n');
+      after.push([x, 0]);
+    } else if (x.nodeName === 'BR' && x.parentNode) {
+      all.push('\v');
+      after.push([
+        x.parentNode,
+        [...x.parentNode.childNodes].indexOf(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it's a child of its own parent
+          x as ChildNode,
+        ) + 1,
+      ]);
+    }
+    for (const c of x.childNodes) walk(c);
+    around.set(x, [from, all.length]);
+  };
+  for (const x of lines1) walk(x);
+  return {all, after, around};
+}
+/** How many of the letters are before a place. */
+function before(its: Letters, [node, offset]: Spot) {
+  const [from, to] = its.around.get(node) ?? [0, 0];
+  if (node instanceof Text) return from + offset;
+  const next = node.childNodes[offset];
+  return next ? (its.around.get(next)?.[0] ?? from) : to;
+}
+/**
+ * The place in the lines that took a line's place that's after the same letter
+ * as before: after the last one before it that's still there. With none, before
+ * the first one after it.
+ */
+function sameSpot(was: Letters, count: number, now: readonly Node[]) {
+  const its = lettersOf(now);
+  const to = sameIn(was.all, its.all);
+  const last = to.slice(0, count).findLast(x => x !== -1);
+  if (last !== undefined) return its.after[last];
+  const [node, offset] = its.after[to.find(x => x !== -1) ?? -1] ?? [];
+  return node && ([node, Math.max(0, Number(offset) - 1)] as const);
+}
+/**
+ * In the Android app, a note can be open in two places. What was typed in the
+ * other one meanwhile comes in here, with what's typed here. The line you're
+ * typing in stays as it is. With nothing typed here, it's as the other one made
+ * it, and the cursor is after the same letter as before.
+ */
+function meets() {
+  if (!on || !page) return;
+  const n = pane.typedHere(on.c.code, on.key);
+  const its = n && notebook.news({...on, kept}, n);
+  if (!its) return;
+  const isTyped = typedNow() !== on.html;
+  const base = linesOf(on.html);
+  let rows = rowsOf(page);
+  let here = rows.map(x => lineOf(x));
+  if (!isTyped && here.join('\n') !== base.join('\n')) {
+    // the same letters, in other lines: an empty list is kept as nothing, and
+    // the browser can put a line's end in letters that look different
+    shows(base, rows);
+    rows = rowsOf(page);
+    here = rows.map(x => lineOf(x));
+  }
+  shows(together(base, here, linesOf(its.now.html), {knew: its.knew}), rows);
+  Object.assign(on, its.now);
+}
+/** The same while nothing typed here waits to be saved. */
+function comesIn() {
+  if (!on || !page || typedNow() !== on.html) return;
+  meets();
+  // both are in it now, and the other place has only its own
+  if (typedNow() !== on.html) changed();
+}
+/** The new lines on the page: what each is made up of, by its place in all. */
+type Made = Map<number, Row>;
+/**
+ * Have the page show these lines, by touching only what's new or gone. Where
+ * the cursor is, nothing moves.
+ */
+function shows(all: readonly Line[], rows: readonly Row[]) {
+  const was = cursorAt()?.top;
+  const stay = new Set(all);
+  const put = cursorIn(all, rows);
+  // whether a line that stands outside of any block is before the next one, or
+  // after this one: two of those would be one
+  const isOut = (x: Line | undefined) =>
+    x !== undefined &&
+    (typeof x === 'number'
+      ? !isBlock(rows[x]?.at(-1))
+      : !/^<(?:div|ul|ol|h2|h3)\b/.test(x));
+  const isBroken = (x: Line) =>
+    typeof x === 'number'
+      ? rows[x]?.at(-1)?.nodeName === 'BR'
+      : x.endsWith('<br>');
+  for (const [n, row] of rows.entries()) {
+    if (!stay.has(n)) for (const x of row) x.remove();
+  }
+  let next = sheetNow().firstChild;
+  const made1: Made = new Map();
+  let above: Line | undefined;
+  for (const [n, x] of all.entries()) {
+    if (typeof x === 'number') {
+      next = sure(rows[x]?.at(-1), 'the line').nextSibling;
+      above = x;
+    } else {
+      const made = document.createElement('template');
+      const below = all[n + 1];
+      const isJoined =
+        isOut(x) &&
+        ((isOut(above) && !isBroken(sure(above))) ||
+          (typeof below === 'number' && isOut(below) && !isBroken(x)));
+      const its = isJoined ? `<div>${x}</div>` : x;
+      made.innerHTML = live(its);
+      above = its;
+      made1.set(n, [...made.content.childNodes]);
+      sheetNow().insertBefore(made.content, next);
+    }
+  }
+  if (!sheetNow().firstChild) sheetNow().innerHTML = '<div><br></div>';
+  put?.(made1);
+  const now = cursorAt()?.top;
+  if (was !== undefined && now !== undefined) {
+    sure(sheetNow().parentElement, 'the paper').scrollTop += now - was;
+  }
+}
+/**
+ * When a line goes that the cursor is in, or an end of what's selected: what
+ * puts it back after the same letter, once the new lines are there. Only on a
+ * page that has the cursor, since it takes the cursor to where it's put.
+ */
+function cursorIn(
+  all: readonly Line[],
+  rows: readonly Row[],
+): ((made: Made) => void) | null {
+  const s = selection();
+  if (document.activeElement !== page || !s.anchorNode || !s.focusNode) {
+    return null;
+  }
+  let isGone = false;
+  const ends: Spot[] = [
+    [s.anchorNode, s.anchorOffset],
+    [s.focusNode, s.focusOffset],
+  ];
+  const spots = ends.map(([x, offset]) => {
+    const n = rowAt(rows, [x, offset]);
+    const row = rows[n];
+    if (!row) return (): Spot => [x, offset];
+    const beside = x === page ? (x.childNodes[offset] ?? x.lastChild) : null;
+    const at: Spot = beside ? [beside, 0] : [x, offset];
+    if (all.includes(n)) return () => at;
+    isGone = true;
+    const its = lettersOf(row);
+    const count = before(its, at);
+    // the new ones between the lines around it that stay
+    const from = all.findLastIndex(y => typeof y === 'number' && y < n);
+    const next = all.findIndex(y => typeof y === 'number' && y > n);
+    const to = next === -1 ? all.length : next;
+    return (made: Made): Spot => {
+      const now = [...made].flatMap(([k, row1]) =>
+        k > from && k < to ? row1 : [],
+      );
+      const spot = sameSpot(its, count, now);
+      if (spot) return spot;
+      // it's gone: the end of the one before it, or the start of the page
+      const above = rows[Number(all[from] ?? -1)];
+      const end = above && lettersOf(above).after.at(-1);
+      return end ?? [sure(sheetNow().firstChild), 0];
+    };
+  });
+  if (!isGone) return null;
+  return (made: Made) => {
+    const [a, b] = spots.map(f => f(made));
+    s.setBaseAndExtent(...sure(a), ...sure(b));
+  };
+}
 /**
  * Keep what's typed: on this device now, and with `all`, for the other devices
  * too.
@@ -565,11 +805,16 @@ document.addEventListener('selectionchange', () => {
 function save(all?: boolean) {
   clearTimeout(soon);
   if (!on || !page) return;
-  const html = page.textContent.trim() ? clean(page.innerHTML) : '';
+  // also when what was typed here is gone again: what came from the other place
+  // while it was there has waited
+  meets();
+  const html = typedNow();
   if (html !== on.html) {
     const last = on.at;
+    const sum = notebook.sum(on.html);
     on.html = html;
     on.at = Math.max(Date.now(), on.at + 1);
+    kept = on.at;
     since ||= Date.now();
     hears.kept(on);
     void told(
@@ -577,6 +822,7 @@ function save(all?: boolean) {
         key: on.key,
         note: {html, at: on.at, saw: on.saw},
         last,
+        sum,
       }),
     );
   }
@@ -686,6 +932,7 @@ function sheet() {
       );
     },
     ondrop: e => e.preventDefault(),
+    onblur: () => save(),
     onfocus: () => {
       // oxlint-disable-next-line typescript/no-deprecated -- the browser's own editing, which nothing takes the place of
       document.execCommand('defaultParagraphSeparator', false, 'div');
@@ -753,6 +1000,7 @@ function begin(note: Open) {
   on = note;
   root = null;
   since = 0;
+  kept = 0;
   // what couldn't be kept is tried again, and said if it still can't be
   void stillUnkept();
 }
@@ -762,7 +1010,8 @@ async function stillUnkept() {
 }
 /**
  * A newer version from another device shows when nothing here is waiting. What
- * you're typing stays.
+ * you're typing stays. What was typed in another place on this one comes in at
+ * once.
  */
 function takes(n: Note | null | undefined) {
   if (!on || !page) return;
@@ -775,6 +1024,8 @@ function takes(n: Note | null | undefined) {
   ) {
     Object.assign(on, n);
     fill();
+  } else {
+    comesIn();
   }
   rule();
 }
@@ -784,6 +1035,10 @@ function shut() {
   page = null;
   root = null;
 }
+// Android's own word for it, where a page beside another one hears nothing
+addEventListener('front', e => {
+  if (e instanceof CustomEvent && e.detail !== true) save();
+});
 addEventListener('resize', () => {
   rule();
   if (page && document.activeElement === page) seen();

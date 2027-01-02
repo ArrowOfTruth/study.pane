@@ -154,6 +154,15 @@ from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  #
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
 from taken import BAR, keep_screens, listed, same_day  # noqa: E402 - found once the path above is set
+from two_places import (  # noqa: E402 - found once the path above is set
+    two_places_at_once,
+    two_places_beside,
+    two_places_cursor,
+    two_places_takes_out,
+    two_places_turns,
+    two_places_waits,
+    two_places_written,
+)
 from waits import (  # noqa: E402 - found once the path above is set
     waits_beside_newer,
     waits_note,
@@ -242,6 +251,13 @@ TESTS: list[FunctionType] = [
     waits_beside_newer,
     waits_once,
     waits_rest,
+    two_places_beside,
+    two_places_at_once,
+    two_places_written,
+    two_places_turns,
+    two_places_waits,
+    two_places_takes_out,
+    two_places_cursor,
     studies,
     marked,
     popped,
@@ -289,6 +305,7 @@ TESTS: list[FunctionType] = [
             colors,
             beside,
             notes,
+            two_places_turns,
             studies,
             marked,
             onedrive,

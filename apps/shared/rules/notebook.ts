@@ -9,6 +9,11 @@
 //       notes: { "lec/2027-01-19": { html, at, saw: { <device>: <at> } } } }
 //     at: when, in ms
 //     saw: the version of each device's that this one was made from
+//     parts: only when it has texts of several pages of this device's, one under
+//     the other, or is kept later than it was typed: [when it was typed, how
+//     long it is, when it got here] for each. A page's next text takes the place
+//     of its own, and of what it had seen, and of nothing else. An older version
+//     of the pane leaves it alone, or out
 //   A version that another one has seen has given way to it. When two haven't
 //   seen each other, both texts show, one under the other, so nothing is ever
 //   thrown away. html has only the tags in BLOCKS and MARKS. Everything else is
@@ -23,12 +28,17 @@ import {addKind} from './yours.ts';
 const FORMAT = 1;
 const KEY = /^(lec|lab)\/\d{4}-\d\d-\d\d$/;
 
+/** A text in a note, in short: when it was typed, its length, when it got here. */
+type Part = readonly [at: number, size: number, since: number];
 /** A version of a note. saw: the versions it was made from, by device. */
 export interface Note {
   readonly html: string;
   readonly at: number;
   readonly saw: Readonly<Record<string, number>>;
+  readonly parts?: readonly Part[];
 }
+/** A text that a page put in a note: when it was typed, and what sum() gives. */
+export type Had = readonly [at: number, sum?: number | undefined];
 /** The same, with the device it's from. */
 export interface Version extends Note {
   readonly device: string;
@@ -53,14 +63,21 @@ export interface NotesFile {
   readonly course?: string | undefined;
   readonly notes: Record<string, Note>;
 }
-/** One note, as it's saved. last: the version this page put there before. */
+/**
+ * One note, as it's saved. last: the version this page put there before, or had
+ * from there. sum: of its text, for two that were typed at the very same time.
+ */
 export interface NotesChange {
   readonly key: string;
   readonly note: Note;
   readonly last?: number;
+  readonly sum?: number | undefined;
 }
 /** What waits to be saved: only the newest version of each note. */
-export type NotesWaiting = Record<string, [note: Note, last: number]>;
+export type NotesWaiting = Record<
+  string,
+  [note: Note, last: number, sum?: number]
+>;
 
 const blank = (course?: string): NotesFile => ({
   version: FORMAT,
@@ -90,26 +107,130 @@ function parse(text: string): NotesFile {
   }
   return {...d, notes};
 }
+// What's between two texts in one note
+const GAP = '<div><br></div>';
+/** A text in a note. since: when it got here, as the note's own time says it. */
+interface Piece {
+  readonly html: string;
+  readonly at: number;
+  readonly since: number;
+}
+const isPart = (x: unknown): x is Part =>
+  Array.isArray(x) && x.length === 3 && x.every(n => isNumber(n));
 /**
- * Put a version in this device's own file. `last`: the one this page put there
- * before. If another page here put one there meanwhile, that text stays too,
- * under it.
+ * The texts in a note, from the top. It's one when it doesn't say, or when what
+ * it says isn't so: an older version of the pane can have put more in it.
  */
-function put(d: NotesFile, key: string, note: Note, device: string, last = 0) {
+function pieces({html, at, parts}: Note): Piece[] {
+  let from = 0;
+  const all: Piece[] = [];
+  for (const p of Array.isArray(parts) ? parts : []) {
+    if (!isPart(p)) break;
+    const [typed, size, since] = p;
+    all.push({html: html.slice(from, from + size), at: typed, since});
+    from += size + GAP.length;
+  }
+  return all.length && all.map(x => x.html).join(GAP) === html
+    ? all
+    : [{html, at, since: at}];
+}
+/** A note of these texts, from the top. */
+function noteOf(all: readonly Piece[], at: number, saw: Note['saw']): Note {
+  const html = all.map(x => x.html).join(GAP);
+  const parts = all.map((x): Part => [x.at, x.html.length, x.since]);
+  const isPlain = all.length === 1 && parts[0]?.[0] === at;
+  return {html, at, saw, ...(!isPlain && {parts})};
+}
+/** A number that's another one for another text. */
+function sum(text: string) {
+  let out = 0;
+  for (const x of text) {
+    out = (Math.imul(out, 31) + (x.codePointAt(0) ?? 0)) >>> 0;
+  }
+  return out;
+}
+/** What either has seen. */
+function seen(a: Note['saw'], b: Note['saw']) {
+  const out: Record<string, number> = {...a};
+  for (const [device, at] of Object.entries(b)) {
+    out[device] = Math.max(out[device] ?? 0, at);
+  }
+  return out;
+}
+/** Whether all of this version is in the file, also with other texts around it. */
+const isIn = (n: Note | undefined, note: Note) =>
+  !!n &&
+  (pieces(note).every(x =>
+    pieces(n).some(y => y.at === x.at && y.html === x.html),
+  ) ||
+    // an older version of the pane doesn't say which texts are in it
+    (n.at === note.at && n.html.startsWith(`${note.html}${GAP}`)));
+/**
+ * Put a version in this device's own file. `had`: the ones this page put there
+ * before, or had from there. It takes the place of those, and of what was there
+ * when the page last read it (saw). What else is there by now, from another page
+ * here, stays too, under it. Doing it twice is the same as once. `since`: it's
+ * there no earlier than this.
+ */
+function put(
+  d: NotesFile,
+  key: string,
+  note: Note,
+  device: string,
+  had: readonly Had[] = [],
+  since = 0,
+) {
   const was = d.notes[key];
-  const lost =
-    was &&
-    was.at !== last &&
-    was.at > (note.saw[device] ?? 0) &&
-    was.html !== note.html &&
-    !empty(was.html);
-  d.notes[key] = lost
-    ? {...note, html: `${note.html}<div><br></div>${was.html}`}
-    : note;
+  // always later than what was there, whatever the clock says: that's how the
+  // others know there's something new
+  const at = Math.max(note.at, since, (was?.at ?? 0) + 1);
+  // With nothing of another page's left, it was made from all that was there.
+  // Those before it may never have been written: they waited, and it took their
+  // place
+  const last = Math.max(0, ...had.map(([typed]) => typed));
+  const allSeen = (there = 0) =>
+    last || there
+      ? seen(note.saw, {[device]: Math.max(last, there)})
+      : note.saw;
+  if (!was) {
+    const saw = allSeen();
+    d.notes[key] =
+      at > note.at ? noteOf([{...note, since: at}], at, saw) : {...note, saw};
+    return d;
+  }
+  const mine = pieces(note);
+  const there = pieces(was);
+  const isSame = (a: Piece) => (b: Piece) => a.at === b.at && a.html === b.html;
+  const isHad = (x: Piece) =>
+    had.some(
+      ([typed, its]) =>
+        typed === x.at && (!isNumber(its) || its === sum(x.html)),
+    );
+  if (mine.every(x => there.some(isSame(x)))) {
+    // it's there already, and what it was typed on from can have come back
+    const stay = there.filter(x => mine.some(isSame(x)) || !isHad(x));
+    if (stay.length < there.length) d.notes[key] = noteOf(stay, at, was.saw);
+    return d;
+  }
+  const rest = there.filter(
+    x =>
+      x.since > (note.saw[device] ?? 0) &&
+      !isHad(x) &&
+      !empty(x.html) &&
+      !mine.some(y => y.html === x.html),
+  );
+  // what either page had seen of other devices' is in one of the texts. Of this
+  // device's own, only what this page had
+  const {[device]: _, ...others} = was.saw;
+  d.notes[key] = noteOf(
+    [...(note.parts ? mine : mine.map(x => ({...x, since: at}))), ...rest],
+    at,
+    rest.length ? seen(others, note.saw) : allSeen(was.at),
+  );
   return d;
 }
-// A change is { key, note, last }, as for put(). Only the newest version waits,
-// over the one that's in the file.
+// A change is { key, note, last, sum }, as for put(). Only the newest version
+// waits, over the one that's in the file: with what another page put there.
 export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
   what: 'notes',
   ext: '.notes',
@@ -121,15 +242,38 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
     typeof x['key'] === 'string' &&
     KEY.test(x['key']) &&
     fits(x['note']),
-  add: (waits, {key, note, last}) => ({
-    ...waits,
-    [key]: [note, waits?.[key]?.[1] ?? last ?? 0],
-  }),
+  add: (waits, {key, note, last = 0, sum: its}, me = '') => {
+    const was = waits?.[key];
+    const first = (x: Note, [at, y]: Had): NotesWaiting[string] =>
+      isNumber(y) ? [x, at, y] : [x, at];
+    if (!was) return {...waits, [key]: first(note, [last, its])};
+    const d = put({notes: {[key]: was[0]}}, key, note, me, [[last, its]]);
+    const all = d.notes[key] ?? note;
+    // it took the place of what waited, which says nothing of what's in the
+    // file: of that, it has only seen what the page had
+    const {[me]: _, ...others} = all.saw;
+    const mine = note.saw[me];
+    const saw = mine === undefined ? others : {...others, [me]: mine};
+    return {...waits, [key]: first({...all, saw}, [was[1], was[2]])};
+  },
   join: (d, waits, me) => {
-    for (const [key, [note, last]] of Object.entries(waits)) {
-      put(d, key, note, me, last);
+    for (const [key, [note, ...had]] of Object.entries(waits)) {
+      put(d, key, note, me, [had]);
     }
   },
+  // With a later one of a note in the file, the ones before it were there too:
+  // put there again, they'd give it another time
+  left: (d, parts) =>
+    parts.map((w, n) =>
+      Object.fromEntries(
+        Object.entries(w).filter(
+          ([key]) =>
+            !parts
+              .slice(n + 1)
+              .some(x => x[key] && isIn(d.notes[key], x[key][0])),
+        ),
+      ),
+    ),
   both: (d, other, me) => {
     for (const [key, note] of Object.entries(other.notes)) {
       const mine = d.notes[key];
@@ -205,15 +349,46 @@ function twice(a: Note, b: Note, me: string): Note {
   if ((newer.saw[me] ?? 0) >= older.at) return newer;
   if ((older.saw[me] ?? 0) >= newer.at) return older;
   if (older.html === newer.html || empty(older.html)) return newer;
-  const saw: Record<string, number> = {...older.saw};
-  for (const [device, at] of Object.entries(newer.saw)) {
-    saw[device] = Math.max(saw[device] ?? 0, at);
-  }
+  const at = newer.at + 1;
+  const all = pieces(newer);
+  const more = pieces(older).filter(
+    x => !empty(x.html) && !all.some(y => y.html === x.html),
+  );
+  // all of it got here only now: a page that had one of the two hasn't seen
+  // what's in the other
+  return noteOf(
+    [...all, ...more].map(x => ({...x, since: at})),
+    at,
+    {...seen(older.saw, newer.saw), [me]: newer.at},
+  );
+}
+/**
+ * What a page has of a note: as it last read it or put it there. kept: when it
+ * last put it there, or 0.
+ */
+export interface Known extends Pick<Note, 'html' | 'at' | 'saw'> {
+  readonly kept: number;
+}
+/**
+ * What another page of this device's made of a note meanwhile, from the note as
+ * the device has it now. Null when it's what this page has. knew: it was typed
+ * on from all that this page has, so what isn't in it was taken out. now: what
+ * this page has once it took that in.
+ */
+function news({html, at, saw, kept}: Known, n: Version) {
+  const last = saw[n.device] ?? 0;
+  if (n.at <= last || (n.at === at && n.html === html)) return null;
   return {
-    ...newer,
-    html: `${newer.html}<div><br></div>${older.html}`,
-    at: newer.at + 1,
-    saw: {...saw, [me]: newer.at},
+    knew:
+      (n.saw[n.device] ?? 0) >= Math.max(last, kept) &&
+      Object.entries(saw).every(
+        ([d, x]) => d === n.device || (n.saw[d] ?? 0) >= x,
+      ),
+    now: {
+      html: n.html,
+      at: n.at,
+      saw: {...seen(saw, n.saw), [n.device]: n.at},
+    },
   };
 }
 /**
@@ -380,6 +555,10 @@ export {
   parse,
   fits,
   put,
+  isIn,
+  pieces,
+  sum,
+  news,
   best,
   gather,
   markdown,

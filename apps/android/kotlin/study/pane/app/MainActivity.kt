@@ -83,6 +83,7 @@ internal open class MainActivity : Activity() {
   /** Something was kept from here: the others show it too. */
   private val others = Runnable {
     for (screen in all) if (screen != this && !screen.isDestroyed) screen.refresh()
+    Typed.typedOn()
   }
 
   /** A vid was opened on the computer: its wksht comes up. */
@@ -247,6 +248,11 @@ internal open class MainActivity : Activity() {
     Sync.watch.add(synced)
     Sync.look(this)
     if (part().isEmpty()) Follow.start(this, vid)
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    run(Typed.front(hasFocus))
   }
 
   override fun onPause() {
@@ -698,6 +704,11 @@ internal open class MainActivity : Activity() {
           if (screen.on()) Opener.aside(screen)
         }
       }
+    }
+
+    /** Has every page show a note that was typed on beside its written part. */
+    fun typedOn() {
+      for (screen in all) screen.run(Typed.TYPED_ON)
     }
 
     /** Says whether there are words or buttons on it. The light behind has nothing dark in it. */

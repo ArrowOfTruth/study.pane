@@ -124,10 +124,13 @@ internal class Waits(private val folder: File, private val disk: Disk) {
    * Reads what waited when the app ended, oldest first.
    *
    * One that was still being written goes: what it was to take the place of is whole. One that
-   * can't be read stays where it is, and holds up none of the others.
+   * can't be read stays where it is, and holds up none of the others. It can be the progress with
+   * what was taken from a wksht's screen in it. So then nothing counts as taken: it's taken again,
+   * with when it was marked.
    */
   private fun read(): MutableMap<Of, One> {
     val out = linkedMapOf<Of, One>()
+    var isAllRead = true
     val files = folder.listFiles().orEmpty()
     files.filter { it.name.endsWith(END + TMP) }.forEach(File::delete)
     val named = files.mapNotNull { file ->
@@ -140,10 +143,15 @@ internal class Waits(private val folder: File, private val disk: Disk) {
         val key = Of(kind = its.getString("kind"), of = its.getString("of"))
         out[key] = One(file = file, what = its.getString("what"), isKept = true)
       } catch (e: IOException) {
+        isAllRead = false
         Log.e("pane", "what waits in ${file.name} can't be read", e)
       } catch (e: JSONException) {
+        isAllRead = false
         Log.e("pane", "what waits in ${file.name} can't be read", e)
       }
+    }
+    if (!isAllRead) {
+      for (key in out.keys.filter { it.kind == TAKEN }) out.remove(key)?.let { left += it.file }
     }
     return out
   }

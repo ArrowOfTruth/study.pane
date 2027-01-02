@@ -286,16 +286,16 @@ class Kept<D extends object, C, W> {
     this.waits[course] = all;
     const last = all.at(-1);
     if (last !== undefined && !this.going.has(last)) {
-      all[all.length - 1] = this.kind.add(last, change);
+      all[all.length - 1] = this.kind.add(last, change, this.home.device);
     } else {
-      all.push(this.kind.add(undefined, change));
+      all.push(this.kind.add(undefined, change, this.home.device));
       if (last !== undefined) {
         this.joined[course] ??= structuredClone(last);
       }
     }
     const one = this.joined[course];
     if (one !== undefined) {
-      this.joined[course] = this.kind.add(one, change);
+      this.joined[course] = this.kind.add(one, change, this.home.device);
     }
     this.since[course]?.push(change);
   }
@@ -307,7 +307,9 @@ class Kept<D extends object, C, W> {
     const d =
       this.home.load(this.file(course), this.kind) ?? this.kind.blank(course);
     // what's in the file already isn't put in it twice (yours.ts, join)
-    for (const w of parts) this.kind.join(d, w, this.home.device);
+    for (const w of this.kind.left?.(d, parts) ?? parts) {
+      this.kind.join(d, w, this.home.device);
+    }
     return {...d, course};
   }
   /**
@@ -507,7 +509,9 @@ class Kept<D extends object, C, W> {
       /* it isn't there, or can't be read: then it doesn't have them */
     }
     let one: W = last;
-    for (const change of more) one = this.kind.add(one, change);
+    for (const change of more) {
+      one = this.kind.add(one, change, this.home.device);
+    }
     this.waits[course] = [...all.slice(0, all.indexOf(last)), one];
     if (this.waits[course].length < 2) delete this.joined[course];
   }
