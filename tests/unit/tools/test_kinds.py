@@ -29,6 +29,7 @@ class Real(Case):
         ):
             self.assertEqual(kinds.there()[folder][name], need, f'{folder} {name}')
         self.assertEqual(set(kinds.there()['smoke/windows'].values()), {'clean windows'})
+        self.assertEqual(kinds.there()['smoke/packed'], {'pane.opens': 'windows'})
 
     def test_every_test_that_runs_a_whole_app(self) -> None:
         """tablet.py's list and the folders name the same ones, and each name is one test's."""

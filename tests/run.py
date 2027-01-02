@@ -15,6 +15,7 @@
     python tests/run.py integration android --apk measured.apk    the ones that run inside the
         app, in the build that has them (tools/build/build_app.py --measured)
     python tests/run.py smoke android            whether the app installs and opens at all
+    python tests/run.py smoke packed             whether the pane opens at all as it's packed
 
     python tests/run.py local                    everything that this computer may run, one kind
         after the other. With what a test needs after it, only those: local linux. With --look it
@@ -164,6 +165,8 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
             out.append(
                 [sys.executable, str(PANE / 'tools/build/package.py'), 'try-installer', *its]
             )
+        elif folder == 'smoke/packed':
+            out.append([sys.executable, str(PANE / 'tools/build/package.py'), 'try-packed'])
         elif folder == 'smoke/android':  # all of it: each part goes on from the one before
             at = options.index('--apk') if '--apk' in options else len(options)
             out.append([sys.executable, *smoke, *options[at : at + 2]])
@@ -201,7 +204,10 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
 def own_folder(command: list[str]) -> bool:
     """Say whether it makes its folder itself: windows.ts, and what needs a tablet or GitHub."""
     name = Path(command[1]).name
-    return name in ('windows.ts', 'tablet.py', 'install_update_uninstall.py', 'package.py')
+    return (
+        name in ('windows.ts', 'tablet.py', 'install_update_uninstall.py')
+        or 'try-installer' in command
+    )
 
 
 def start(them: list[list[str]]) -> list[str]:

@@ -81,7 +81,10 @@ class Run(Case):
         self.stops('has no test nope', run.main, ['functional', 'windows', 'nope'])
         self.stops('has no part nope', run.main, ['unit', 'nope'])
         self.stops('Never here', run.main, ['local', 'clean', 'windows'])
-        self.assertEqual(self.started('smoke'), [['install_update_uninstall.py']])
+        self.assertEqual(
+            self.started('smoke'),
+            [['install_update_uninstall.py'], ['package.py', 'try-packed']],
+        )
 
     def test_local_names_every_test_that_can_run_here(self) -> None:
         """Local names every test but those for a clean Windows, and each once."""

@@ -501,6 +501,7 @@ jobs:
           KEPT: '${{ steps.maker.outputs.cache-hit }}'
         run: |
           python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
+          python tests/run.py smoke packed # the quick one first: an installer is no use for a pane that doesn't open
           older() { python tools/build/package.py older older > older.txt 2>&1 || { cat older.txt; return 1; }; }
           [ "$KEPT" = true ] || older # side by side only once the parts are there: two that get them at once take them away from each other
           [ "$KEPT" != true ] || { older & beside=$!; }

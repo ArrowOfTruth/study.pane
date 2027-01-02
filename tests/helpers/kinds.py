@@ -60,7 +60,11 @@ def need(folder: str, name: str) -> str:
         return 'clean windows'
     if part == 'android' and kind != 'unit':
         return 'tablet'
-    return 'windows' if part == 'windows' or name in ALSO_WINDOWS.get(folder, ()) else 'linux'
+    return (
+        'windows'
+        if part in ('windows', 'packed') or name in ALSO_WINDOWS.get(folder, ())
+        else 'linux'
+    )
 
 
 def listed(file: Path, name: str) -> list[ast.expr]:

@@ -12,6 +12,8 @@ an older one is deleted, and never changed. Every version's code stays marked wi
                                                           let it update itself to the other, and
                                                           uninstall it. Then the same with the one
                                                           that's out (tests/smoke/windows/)
+    python tools/build/package.py try-packed          whether the pane opens at all as it's packed,
+        without an installer, so anywhere (tests/smoke/packed/)
     python tools/build/package.py notes               what the next release would say, as it is now
     python tools/build/package.py release <folder>    on GitHub, and only for the branch release:
         that installer, the signed app, and version.json, which the installed pane and the app look
@@ -399,6 +401,15 @@ def attempt(at: Path, old: Path) -> None:
     return None
 
 
+def opens() -> None:
+    """Pack the pane, and have it open from that folder, hidden and with folders of its own."""
+    with tempfile.TemporaryDirectory() as t:
+        folder(Path(t) / 'pane', now(), made()['pane'], PROGRAM)
+        script = PANE / 'tests/smoke/packed/pane.opens.ts'
+        if code := subprocess.run(['node', script, Path(t) / 'pane'], check=False).returncode:
+            sys.exit(code)
+
+
 def about(apk: Path, signed: bool = True) -> dict[str, Any]:
     """version.json, for an app. signed: whether it has to be, with the key in use."""
     b = tested.builder()
@@ -651,6 +662,8 @@ def main(a: list[str]) -> None:
         test()
     elif a == ['notes']:
         notes()
+    elif a == ['try-packed']:
+        opens()
     elif len(a) == 2 and a[0] == 'lock':
         lock(a[1])
     elif len(a) == 3 and a[0] == 'try-installer':
