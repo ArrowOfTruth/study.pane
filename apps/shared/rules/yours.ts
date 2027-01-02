@@ -18,6 +18,11 @@
 //                      undefined at first
 //   join(d, waits, me) put what waits in this device's file. me: the device.
 //                      Doing it twice is the same as once
+//   late(d, waits, was, me)  as join, for what was found only now: it's from
+//                      before what's in the file, but nobody here saw it. What was
+//                      has of it was in the file once, so that was seen.
+//                      Without it, join
+//   has(d, key)        what the file has of one of the things that wait, for was
 //   both(d, other, me) put another version of this same device's file in it: it
 //                      was changed in two folders at once. Nothing you did in
 //                      either is lost. Twice is the same as once here too
@@ -28,6 +33,10 @@
 //                      stands in for one, in its file's name too
 //   mark(d)            what tells one state of this device's file from another
 
+/** What a file had of something: for each text, when it was typed, and its sum. */
+export type Was = Readonly<
+  Record<string, ReadonlyArray<readonly [at: number, sum: number]>>
+>;
 /** A kind of what's yours: D is what its file has, C a change, W what waits. */
 export interface Kind<D, C, W> {
   readonly what: string;
@@ -40,6 +49,8 @@ export interface Kind<D, C, W> {
   readonly fits: (change: unknown) => change is C;
   readonly add: (waits: W | undefined, change: C) => W;
   readonly join: (d: D, waits: W, me: string) => void;
+  readonly has?: (d: D, key: string) => Was[string];
+  readonly late?: (d: D, waits: W, was: Was, me: string) => void;
   readonly both: (d: D, other: D, me: string) => void;
   readonly mark: (d: D) => unknown;
 }
