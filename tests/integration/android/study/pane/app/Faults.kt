@@ -217,24 +217,24 @@ internal class Faults(private val on: Inside) {
 
   /**
    * It fails again and again. The new screen doesn't wait for good: it opens with what's in the
-   * file, and what isn't comes there later, or beside what was written since.
+   * file, and puts back what isn't. The one before still saves that too, beside what's there now.
    */
   fun anew() {
     its.write(its.stroke(x = X, y = 100f))
     saves("the first", 100f)
     val isOver = AtomicBoolean()
     val old = fails(y = 160f) { !isOver.get() }
-    // What's there if the app is ended now: the save before, whole, and nothing half done
-    has("before it worked", 100f)
-    its.has(1)
+    its.has(2)
+    on.wait("what was put back is saved", its::isSaved)
+    has("put back", 100f, 160f)
     check(!old.desk.saves.isDone()) { "it's let go of" }
     its.write(its.stroke(x = X, y = 220f))
-    saves("on the new screen", 100f, 220f)
+    saves("on the new screen", 100f, 160f, 220f)
     isOver.set(true)
     // By itself it does that after a pause, which has grown to 10 or 20 seconds by now
     on.main { old.desk.saves.save() }
     on.wait("the save of the one before") { old.desk.saves.isDone() }
-    has("on the new screen, and after that", 100f, 220f)
+    has("on the new screen, and after that", 100f, 160f, 220f)
     val beside = checkNotNull(file.parentFile).listFiles().orEmpty().filter { it !in were }
     val there = Held.written(beside.single()).map { it.place.top }
     check(there.size == 2 && abs(there.last() - 160f) < NEAR) { "it isn't beside it: $there" }

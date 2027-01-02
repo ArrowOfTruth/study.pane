@@ -325,12 +325,21 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
     }
   }
 
+  /**
+   * Puts it into the PDF, and keeps what that took in.
+   *
+   * It can also fail without saying how much that was, as when a page is read right then. The next
+   * save has all of it again, and what's there already would be there twice. So that PDF is left:
+   * the next one begins with the last saved file (begin).
+   */
   private suspend fun applied(draft: EditsDraft): List<String> {
     val pages = draft.operations.filter { it.name != null }.map { it.pageNum }.toSet()
     val was = synchronized(told) { told.filterKeys { it in pages } }
     val same = names?.let { draft.by(it) } ?: Same(draft, draft.operations.indices.toList())
+    var isSure = false
     try {
       val done = real.applyEdits(same.draft)
+      isSure = true
       steps += Step(draft, was)
       synchronized(told) {
         told.clear()
@@ -338,9 +347,12 @@ internal class Steady(private val real: SandboxedPdfDocument) : EditablePdfDocum
       }
       return done
     } catch (e: PdfEditApplyException) {
+      isSure = true
       val at = same.places.getOrElse(e.failureIndex) { draft.operations.size }
       steps += Step(draft.splitAt(at).first, was) // it took in as much as this
       throw if (at == e.failureIndex) e else PdfEditApplyException(at, e.appliedEditIds, e)
+    } finally {
+      if (!isSure) its = null
     }
   }
 

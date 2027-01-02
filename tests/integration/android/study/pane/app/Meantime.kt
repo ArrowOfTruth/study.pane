@@ -101,16 +101,30 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
    * You go Home while a save goes on, and the wksht is closed then, as a tap on the app's icon
    * does.
    *
-   * What comes once that save is over finds no screen anymore. What was saved before stays.
+   * What comes once that save is over finds no screen anymore. What was saved before stays, and
+   * what was drawn since is put back from the journal.
    */
   fun closed() {
-    for (part in Held.Step.entries) {
-      during("one was drawn while $part was held up", part) {}
-      during("Undo was pressed while $part was held up", part) {
+    for (part in PARTS) {
+      during("one was drawn while $part was held up", part, isKept = true) {}
+      during("Undo was pressed while $part was held up", part, isKept = false) {
         on.main { its.sheet.step(forward = false) }
       }
     }
     fails()
+    ends()
+  }
+
+  /** The same with a pencil's stroke, which has to be cut into shapes once the screen is gone. */
+  fun closedOnPencil() {
+    for (part in PARTS) {
+      during(
+        what = "a pencil's while $part was held up",
+        part = part,
+        isKept = true,
+        with = LEAD,
+      ) {}
+    }
     ends()
   }
 
@@ -130,23 +144,31 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     anew(what)
   }
 
-  private fun during(what: String, part: Held.Step, does: () -> Unit) {
+  private fun during(
+    what: String,
+    part: Held.Step,
+    isKept: Boolean,
+    with: String = BLACK,
+    does: () -> Unit,
+  ) {
     on.main { pen(BLACK) }
     draws()
     ends("one before, and then $what")
     val before = drawn.toList()
     val screen = its.screen
     begins(READS, part) { on.wait("$what: it closed during the save", screen::isDestroyed) }
-    draws()
+    on.main { pen(with) }
+    draws(with)
     does()
     its.home()
     on.close(screen)
     on.wait("$what: that save is over") { !its.desk.saves.isWriting }
     its = Penned(on)
     held = Held(on, its)
-    // What wasn't saved yet may be there or not. If it is, it stays
+    on.wait("$what: what was put back is saved", its::isSaved)
+    // What was undone and not saved yet may be there or not. If it is, it stays
     val there = Held.written(file)
-    drawn.retainAll { line -> line in before || there.any { line.isIt(it) } }
+    if (!isKept) drawn.retainAll { line -> line in before || there.any { line.isIt(it) } }
     has(what)
   }
 
@@ -515,6 +537,9 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     /** The same in two parts, for what takes long. */
     val SHORT: List<Long> = TIMES.dropLast(1)
     val LAST: List<Long> = TIMES.takeLast(1)
+
+    /** The parts of a save, one after the other. */
+    private val PARTS = listOf(Held.Step.READ, Held.Step.APPLY, Held.Step.WRITE)
     private const val LONG = 300L
     private const val LENDS = "lends"
 

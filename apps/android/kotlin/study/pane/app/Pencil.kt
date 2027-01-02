@@ -17,6 +17,7 @@ import androidx.pdf.annotation.content.KeyedPdfAnnotation
 import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.annotation.content.StampAnnotation
+import androidx.pdf.ink.util.toStampAnnotation
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,10 @@ import java.util.concurrent.TimeUnit
  * `theirs` goes on taking every other stroke. `then` gets each finished pencil stroke, in one piece
  * or several. `placed` hears which strokes have just been put on their page, in order, and whether
  * there was anything to put there. `takes` hears which ones the library hands over, and says
- * whether they can be put on their page now. If not, they're put there later (give).
+ * whether they can be put on their page now. If not, they're put there later (give). `made` has
+ * something put on its page that's all of one stroke, where the journal notes the pen's places too.
+ * `cuts` gives what cuts a stroke into shapes: the journal may have had that done already (Lifted).
+ * `isLeft` says whether the screen is gone for good: then `theirs` puts nothing anywhere anymore.
  */
 internal class Pencil(
   private val view: InProgressStrokesView,
@@ -42,6 +46,9 @@ internal class Pencil(
   private val then: (List<PdfAnnotation>) -> Unit,
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
   private val takes: (Set<InProgressStrokeId>) -> Boolean,
+  private val made: (InProgressStrokeId, Stroke, () -> Unit) -> Unit,
+  private val cuts: (InProgressStrokeId, Stroke, Int) -> () -> List<PdfAnnotation>,
+  private val isLeft: () -> Boolean,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
 
@@ -104,16 +111,24 @@ internal class Pencil(
 
   /** Beside the screen's own work, or the next stroke would wait for a large one. */
   private fun shade(id: InProgressStrokeId, stroke: Stroke) {
-    val page = pages[id]
-    aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades ->
+    val cut = pages[id]?.let { cuts(id, stroke, it) }
+    aside({ cut?.let { Sheets.tried("pencil", it) }.orEmpty() }) { shades ->
       view.removeFinishedStrokes(setOf(id))
-      if (shades.isNotEmpty()) then(shades)
+      if (shades.isNotEmpty()) made(id, stroke) { then(shades) }
       placed(listOf(id), shades.isNotEmpty())
     }
   }
 
   private fun pass(strokes: Map<InProgressStrokeId, Stroke>) {
-    theirs.onStrokesFinished(strokes)
+    // One by one: of several at once, nothing says which is which once they're on the page
+    for ((id, stroke) in strokes) {
+      if (!isLeft()) {
+        made(id, stroke) { theirs.onStrokesFinished(mapOf(id to stroke)) }
+      } else {
+        // As the library would: what it does that with ends with the screen
+        pages[id]?.let { made(id, stroke) { then(listOf(stroke.toStampAnnotation(it))) } }
+      }
+    }
     placed(strokes.keys.toList(), true)
   }
 

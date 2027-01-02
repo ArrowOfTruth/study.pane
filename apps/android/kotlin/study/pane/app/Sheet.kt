@@ -18,6 +18,8 @@ import androidx.core.graphics.ColorUtils
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
+import androidx.ink.brush.Brush
+import androidx.ink.strokes.Stroke
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfWriteHandle
 import androidx.pdf.R as PdfR
@@ -28,6 +30,7 @@ import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
 import androidx.pdf.ink.WetStrokesViewTouchHandler
 import androidx.pdf.ink.state.AnnotationDrawingMode
+import androidx.pdf.ink.util.toInkBrush
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.R as ViewerR
 import androidx.test.espresso.idling.CountingIdlingResource
@@ -88,6 +91,8 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   /** The same strokes, noted here: for when the library doesn't hand them over. */
   private val wet by lazy { Wet(its(Reflected.PEN_HANDLER) as WetStrokesViewTouchHandler) }
 
+  private val lates = Runnable(::late)
+
   /** Whether some were put on their pages from there. The library's count is wrong since then. */
   private var isGiven = false
   private val marking = Marking()
@@ -131,7 +136,10 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
    * The library hands them to the PDF a moment after the pen lifts, and a save before then would
    * lose them. (Its flush() does it at once, but can crash the pen's drawing.)
    */
-  fun isDrawing(): Boolean = isInking() || pencil?.isBusy() == true || isMarking()
+  fun isDrawing(): Boolean = isInking() || isShading() || isMarking()
+
+  /** Says whether a pencil's stroke is still being cut into shapes. */
+  fun isShading(): Boolean = pencil?.isBusy() == true
 
   private fun isInking(): Boolean = if (isGiven) wet.isAny() else !strokes.isIdleNow
 
@@ -144,6 +152,38 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     if (!isInking()) wet.clear()
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
     wet.hear(event, isMark = wasMark && !isFirst || isMark())
+    if (event.actionMasked == MotionEvent.ACTION_UP) lates(LATE)
+  }
+
+  /** Says whether the library began a stroke when the pen came down then. */
+  fun hasBegun(down: Long): Boolean = wet.began == down
+
+  private fun lates(after: Long) {
+    main.removeCallbacks(lates)
+    main.postDelayed(lates, after)
+  }
+
+  /**
+   * Puts what the library still keeps on its page, once the pen has rested for a moment.
+   *
+   * Until it's there, no save has it, and nobody would know: it's seen all the same. The library
+   * hands all over by itself half a second after the last, so this waits a little longer. Never
+   * while you write: everything on the page is drawn again then, which takes long on a full one.
+   * The journal has each since the pen was lifted.
+   */
+  @Suppress("TooGenericExceptionCaught") // Google's library can, in any way. The next save says so
+  private fun late() {
+    if (!isInking() || !wet.isLeft()) return
+    val isResting = desk?.run { rest.isStill(LATE) } != false
+    if (!isResting || isApplyEditsInProgress) { // it would forget it
+      lates(SOON)
+      return
+    }
+    try {
+      give(isAll = false)
+    } catch (e: Exception) {
+      Log.e(TAG, "a stroke can't be put on its page", e)
+    }
   }
 
   /**
@@ -181,6 +221,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     val scope = History.find(Reflected.LIGHTS_JOBS, of = lights) as? CoroutineScope
     val all = scope?.run { coroutineContext[Job] }?.children.orEmpty()
     return all.drop(1).toList() // the first is there for as long as the view is
+  }
+
+  /**
+   * Does this once the library is done with the mark along words that was just ended.
+   *
+   * It does all of it in one job, the newest. If that's cancelled, as when the screen goes, the
+   * mark may still have been to come, so then this isn't done.
+   */
+  fun afterMark(does: () -> Unit) {
+    val job = jobs().lastOrNull() ?: return does()
+    job.invokeOnCompletion { cause -> if (cause == null) main.post(does) }
   }
 
   /** Gives the mark the pen is on. */
@@ -240,7 +291,10 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       for (its in staying) its.marked(last)
     }
 
-    override fun onAnnotationError(throwable: Throwable) = Unit // then there is none (isMarking)
+    /** Then there is none (isMarking). */
+    override fun onAnnotationError(throwable: Throwable) {
+      desk?.run { lifted.unmarked() }
+    }
   }
 
   /**
@@ -254,7 +308,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     return !isApplyEditsInProgress
   }
 
+  /** Puts one there. The journal has had it since the pen was lifted (Lifted). */
+  private fun made(id: InProgressStrokeId, stroke: Stroke, puts: () -> Unit) {
+    val adds = { early: Journal.Early? -> undo?.made(stroke, early, puts) ?: puts() }
+    desk?.run { lifted.put(wet.down(id), adds) } ?: adds(null)
+  }
+
+  private fun cuts(id: InProgressStrokeId, stroke: Stroke, page: Int): () -> List<PdfAnnotation> =
+    desk?.run { lifted.cut(wet.down(id), stroke, page) } ?: { Shading.of(stroke, page) }
+
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
+    desk?.run { lifted.drop(ids.mapNotNull(wet::down)) } // there was nothing to put there
     wet.placed(ids)
     for (its in staying) {
       its.inked(ids) { back -> if (isAny) undo?.latest(back).orEmpty() else emptyList() }
@@ -423,8 +487,16 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     sets.invoke(this, mode)
   }
 
+  /** Gives what a pen draws with. The library's own hardly feels pressure, and has no pencil. */
+  fun brush(pen: Ink): Brush =
+    when {
+      pen.isLight -> light(pen).toInkBrush()
+      pen.kind == Ink.LEAD -> Pencil.brush(pen)
+      else -> Press.pen(pen)
+    }
+
   /** A highlighter, as see-through as the library makes its own. */
-  private fun light(pen: Ink): AnnotationDrawingMode {
+  private fun light(pen: Ink): AnnotationDrawingMode.HighlighterMode {
     val color = ColorUtils.setAlphaComponent(pen.color, SEEN)
     return AnnotationDrawingMode.HighlighterMode(
       pen.width,
@@ -535,6 +607,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         then = { undo?.add(it) },
         placed = ::placed,
         takes = ::takes,
+        made = ::made,
+        cuts = ::cuts,
+        isLeft = { desk?.run { screen.isDestroyed && !screen.isChangingConfigurations } == true },
       )
     ink?.addOnAnnotationEditListener(Marks())
     for (id in SPINNERS) view.findViewById<ProgressBar>(id)?.indeterminateDrawable = null
@@ -547,10 +622,18 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     super.onLoadDocumentSuccess(document)
     @Suppress("MissingUseCall") // the library closes the PDF, and close() the rest
     steady = Steady.of(document)?.also(model::maybeInitialiseForDocument)
+    val undo = History(model)
+    desk?.run {
+      undo.begin(
+        document = steady ?: document,
+        journal = paper.journal,
+        by = paper,
+        mark = lifted::mark,
+      )
+    }
     isEditModeEnabled = true
     val desk = desk ?: return
     val pdf = pdf ?: return
-    val undo = History(model)
     undo.also = desk.lasso::page
     undo.waits = desk.lasso::waits
     undo.renamed = { names, all ->
@@ -558,6 +641,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
       desk.rub.renamed(names)
     }
     this.undo = undo
+    desk.screen.putBack(undo, desk.saves)
     desk.pens.begin()
     pages = document.pageCount
     isReady = true
@@ -671,6 +755,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
   }
 
   override fun onApplyEditsFailed(error: Throwable) {
+    undo?.refused()
     beside(on = false)
     desk?.run { saves.failed(error) }
   }
@@ -732,6 +817,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
 
     /** How often it looks for a page that isn't there yet, at most. */
     private const val TRIES = 100
+
+    /** How long the library has to hand over a stroke once it's finished, in ms. */
+    private const val LATE = 700L
 
     /** How long ago the pen has to be for a save beside the screen, in ms. */
     private const val NEAR = 2000L

@@ -31,6 +31,10 @@ internal class Penned(private val on: Inside, val screen: WkshtActivity) {
   /** When the pen was put down. */
   private var began = 0L
 
+  /** When the last of what the pen did was sent, such as that it's lifted. */
+  var sent = 0L
+    private set
+
   /** Opens it first. */
   constructor(
     on: Inside,
@@ -62,6 +66,9 @@ internal class Penned(private val on: Inside, val screen: WkshtActivity) {
 
   /** Gives where each of them is. */
   fun places(): List<RectF> = all().map { (it.annotation as StampAnnotation).bounds }
+
+  /** Gives where the first page ends, in points. */
+  fun bottom(): Float = on.main { page.height() * WIDE / page.width() }
 
   /** Waits until all that was asked of it is done. */
   fun rests() {
@@ -208,6 +215,7 @@ internal class Penned(private val on: Inside, val screen: WkshtActivity) {
       val event = touch(action = action, x = x, y = y, button = button)
       count++
       event.offsetLocation(left.toFloat(), top.toFloat())
+      sent = SystemClock.uptimeMillis()
       on.sendPointerSync(event)
       SystemClock.sleep(after) // as a pen does
     }
