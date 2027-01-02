@@ -59,7 +59,7 @@ export const run: WindowTest['run'] = async t => {
     await until(() => byKind('settings')[0]),
     'the settings window',
   );
-  const state = async () => js<Syncs>(w, 'pane.syncs()');
+  const state = async () => js<Syncs & {line: boolean}>(w, 'pane.syncs()');
   const text = async () =>
     js<string>(w, "document.getElementById('syncing').textContent");
   const says = async (x: string) =>
@@ -122,6 +122,15 @@ export const run: WindowTest['run'] = async t => {
     well,
   );
 
+  // Once OneDrive's own line to the pane is open, the pane looks once more for
+  // what came meanwhile, a second later. A file written just before that goes up
+  // at once, and is never seen to wait: so first that look is over
+  await until(async () => (await state()).line);
+  const opened = Date.now();
+  await until(async () => {
+    const {last, running} = await state();
+    return !running && Date.now() - Math.max(last, opened) > 2000;
+  });
   fs.writeFileSync(HERE, 'A');
   const isKnown = await waits();
   const isBefore = there() !== 'A';
