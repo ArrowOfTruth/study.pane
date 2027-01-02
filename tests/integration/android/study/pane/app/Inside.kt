@@ -305,6 +305,7 @@ internal class Inside : Instrumentation() {
         "journal_fails" to { on -> Journaling(on).failing() },
         "journal_pens" to { on -> Journaling(on).pens() },
         "journal_slow" to { on -> Journaling(on).slowly() },
+        "journal_late" to { on -> Journaling(on).late() },
         "journal_refused" to { on -> Journaling(on).refused() },
         "journal_another" to { on -> Journaling(on).another() },
         "rounds_1" to { on -> Rounds(on, number = 1).run() },

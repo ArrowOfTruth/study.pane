@@ -46,10 +46,11 @@ internal class Journaling(private val on: Inside) {
     get() = checkNotNull(its.desk.paper.journal)
 
   /** Gives what the journal has on the disk, as the app would find it. */
-  private fun noted(): List<JournaledMark> {
+  private fun noted(): List<JournaledMark> = entries().strokesToPutBack(emptyList()).flatten()
+
+  private fun entries(): List<JournalEntry> {
     val bytes = disk.read(JournalFolder(dir, disk).file(Inside.WKSHT)) ?: return emptyList()
-    val all = JournalFormat.read(bytes).entries.map { it.entry }
-    return all.filterIsInstance<JournalEntry.Put>().flatMap { it.marks }
+    return JournalFormat.read(bytes).entries.map { it.entry }
   }
 
   private fun saves() {
@@ -195,15 +196,17 @@ internal class Journaling(private val on: Inside) {
     repeat(STROKES) { n ->
       on.main { Its(its.desk.pens).call("use", Ink.of(kinds[n % kinds.size])) }
       val y = 60f + n * 24f
-      its.pen(150f to y, 200f to y + 4, 250f to y, end = MotionEvent.ACTION_UP)
-      val up = SystemClock.uptimeMillis()
+      its.pen(150f to y, 200f to y + 4, 250f to y, end = MotionEvent.ACTION_UP, after = 0)
       while (noted().size <= n) {
-        val so = SystemClock.uptimeMillis() - up
+        val so = SystemClock.uptimeMillis() - its.sent
         check(so < AWHILE) { "stroke ${n + 1} isn't on the disk after $so ms" }
         SystemClock.sleep(2)
       }
-      times += SystemClock.uptimeMillis() - up
+      times += SystemClock.uptimeMillis() - its.sent
     }
+    its.rests()
+    journal.settle()
+    check(noted().size == STROKES) { "there are ${noted().size}, and not $STROKES" }
     times.sort()
     Log.i("pane", "pen-up to the disk, ms: middle ${times[times.size / 2]}, most ${times.last()}")
     val known = noted().count { (it as? JournaledMark.Ink)?.pen != null }
@@ -238,6 +241,34 @@ internal class Journaling(private val on: Inside) {
     disk.slow = 0
     journal.settle()
     check(noted().size == 4) { "there are ${noted().size}" }
+    on.close(its.screen)
+  }
+
+  /**
+   * The library begins to read a page, and is done only after what was put back on it is saved.
+   *
+   * What it read is the page from before that. It may not take the place of what's there now.
+   */
+  fun late() {
+    its.write(its.stroke(x = X, y = 100f))
+    saves()
+    on.close(its.screen)
+    its = Penned(on) // with nothing to undo, or a save would wait for that page
+    its.rests()
+    val lacks = JournalEntry.Put(listOf(checkNotNull(its.stroke(x = X, y = 200f).journaled(null))))
+    val held = Held(on, its)
+    held.once(Held.Step.ANSWER, ms = HELD * 2)
+    on.main(its.undo::reads)
+    held.comes(Held.Step.ANSWER)
+    on.main {
+      Its(its.screen).set("lacks", to = listOf(lacks))
+      its.screen.putBack(its.undo, its.desk.saves)
+    }
+    saves()
+    SystemClock.sleep(HELD * 2)
+    has("on the page", its.places(), 100f, 200f)
+    has(SAVED, Held.written(file).map { it.place }, 100f, 200f)
+    held.ends()
     on.close(its.screen)
   }
 

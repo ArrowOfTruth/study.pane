@@ -9,7 +9,6 @@ import androidx.pdf.annotation.manager.PdfAnnotationsManager
 import androidx.pdf.annotation.manager.PdfDocumentAnnotationsManager
 import androidx.pdf.annotation.operations.AnnotationOperationsTracker
 import androidx.pdf.annotation.registry.AnnotationHandleRegistry
-import androidx.pdf.annotation.repository.AnnotationsRepository
 
 /**
  * The library's annotations manager, which also tells the journal what comes onto the pages.
@@ -38,7 +37,7 @@ private constructor(
   /** What was changed since the last save. */
   val operations: AnnotationOperationsTracker,
   /** What was read from the PDF. */
-  val pages: AnnotationsRepository,
+  val pages: PageStore,
   private val real: PdfAnnotationsManager,
 ) : PdfAnnotationsManager by real {
   /** What one step has put on the pages so far, or nothing when each is a step of its own. */
@@ -184,7 +183,7 @@ private constructor(
       mark: () -> Journal.Early? = { null },
     ): JournalingAnnotationsManager {
       val operations = AnnotationOperationsTracker.create(handles)
-      val pages = AnnotationsRepository.create(document)
+      val pages = PageStore(document)
       val drafts = AnnotationEditsDraftState.create()
       return JournalingAnnotationsManager(
         journal = journal,

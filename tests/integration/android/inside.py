@@ -178,6 +178,7 @@ INSIDE = [
             'journal_unsure',
             'journal_pens',
             'journal_slow',
+            'journal_late',
             'journal_refused',
             'journal_another',
             'rounds_1',

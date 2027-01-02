@@ -32,6 +32,9 @@ internal class Held(private val on: Inside, private val pen: Penned) {
      */
     READ,
 
+    /** What was on a page when it was asked, though it's told only later. */
+    ANSWER,
+
     /** What was written, to be put into the PDF. */
     APPLY,
 
@@ -52,6 +55,9 @@ internal class Held(private val on: Inside, private val pen: Penned) {
   /** The ones of them that went on to the library, after what happened in the middle. */
   private val begun = CopyOnWriteArrayList<Step>()
 
+  /** Whether only the first one is held up. */
+  @Volatile private var isOnce = false
+
   /** What happens in the middle of a step, on whatever thread that's on. */
   @Volatile private var meanwhile: (() -> Unit)? = null
 
@@ -65,6 +71,7 @@ internal class Held(private val on: Inside, private val pen: Penned) {
     on.main {
       pen.sheet.model.editablePdfDocument = document
       Its(manager.pages).set("document", document)
+      manager.pages.clear() // the next it reads is from this one
     }
   }
 
@@ -74,7 +81,14 @@ internal class Held(private val on: Inside, private val pen: Penned) {
     begun.clear()
     meanwhile = does
     time = ms
+    isOnce = false
     which = step
+  }
+
+  /** Holds only the next of this step up. */
+  fun once(step: Step, ms: Long) {
+    hold(step, ms)
+    isOnce = true
   }
 
   /** Waits until it's asked for this. */
@@ -109,6 +123,7 @@ internal class Held(private val on: Inside, private val pen: Penned) {
     val isHeld = step == which
     asked += step
     if (isHeld) {
+      if (isOnce) which = null
       val does = meanwhile
       meanwhile = null
       if (does != null) does()
@@ -120,7 +135,7 @@ internal class Held(private val on: Inside, private val pen: Penned) {
   private inner class Slow : EditablePdfDocument by real {
     override suspend fun getAnnotationsForPage(pageNum: Int): List<KeyedPdfAnnotation> {
       delay(begin(Step.READ))
-      return real.getAnnotationsForPage(pageNum)
+      return real.getAnnotationsForPage(pageNum).also { delay(begin(Step.ANSWER)) }
     }
 
     override suspend fun applyEdits(editsDraft: EditsDraft): List<String> {
