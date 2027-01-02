@@ -130,5 +130,25 @@
   "4aed4f54b6cc6a97035cef9747f3fe1b5548302d": {
     "says": null,
     "why": "no released version had this fault: it came with 58d728b"
+  },
+  "3b357dfe3fdfd7996273e5cdd765ee2e3eb9dddc": {
+    "says": "The main screen also works when the pane's folder has a ~, [, or ] in its name",
+    "why": "in words for whoever studies with it"
+  },
+  "085961812ffd444d9ff3675948d7e142e6c17553": {
+    "says": "Open pages and concept maps also from a folder with a % in its name",
+    "why": "in words for whoever studies with it"
+  },
+  "61867bf243a4e9a3956e556d5573d5cddf8e227e": {
+    "says": "A link on a map opens only files in your courses' folder",
+    "why": "in words for whoever studies with it"
+  },
+  "2240f5058e012a5fd8d4b3ab1a0c6130db02175a": {
+    "says": "Say in Settings when there's no place for the nightly copy",
+    "why": "in words for whoever studies with it"
+  },
+  "d0f76fcf0b81ed259db486e3361bea363258b433": {
+    "says": "Keep saying how many files the nightly copy misses while tonight's fails",
+    "why": "in words for whoever studies with it"
   }
 }

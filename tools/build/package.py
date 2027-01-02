@@ -402,9 +402,12 @@ def attempt(at: Path, old: Path) -> None:
 def opens() -> None:
     """Pack the pane, and have it open from that folder, hidden and with folders of its own."""
     with tempfile.TemporaryDirectory() as t:
-        folder(Path(t) / 'pane', now(), made()['pane'], PROGRAM)
+        # signs that an address has to write another way, which a folder of the
+        # installed pane can have in its name
+        to = Path(t) / 'pane ~1 #2 %41'
+        folder(to, now(), made()['pane'], PROGRAM)
         script = PANE / 'tests/smoke/packed/pane.opens.ts'
-        if code := subprocess.run(['node', script, Path(t) / 'pane'], check=False).returncode:
+        if code := subprocess.run(['node', script, to], check=False).returncode:
             sys.exit(code)
 
 
