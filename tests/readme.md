@@ -18,7 +18,6 @@ A test goes by its type. The types are the ones in [this article](https://www.at
 | [`integration/`](integration/readme.md) | several real parts together |
 | [`functional/`](functional/readme.md) | one feature in the real app |
 | [`end.to.end/`](end.to.end/readme.md) | a whole study day |
-| [`acceptance/`](acceptance/readme.md) | what a person tries before a release |
 | [`performance/`](performance/readme.md) | speed and size, with limits |
 | [`smoke/`](smoke/readme.md) | does it install and open at all? |
 

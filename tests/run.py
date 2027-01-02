@@ -49,7 +49,7 @@ PANE = Path(__file__).resolve().parents[1]
 HELPERS = PANE / 'tests/helpers'
 
 HOW = {'kinds': 'kinds.py', 'clear': 'clear.py'}
-TYPES = [kind for kind in kinds.TYPES if kind != kinds.NONE]
+TYPES = kinds.TYPES
 FLAGS = ('--left', '--slow', '--look')
 VALUES = ('--tablets', '--apk', '--device', '--times')  # each with what comes after it
 SOME = ('--left',)  # what the windows take too

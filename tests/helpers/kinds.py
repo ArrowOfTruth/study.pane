@@ -15,13 +15,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AT = HERE.parent
-NONE = 'acceptance'  # the one type that no program does
 TYPES = (
     'unit',
     'integration',
     'functional',
     'end.to.end',
-    NONE,
     'performance',
     'smoke',
 )  # each folder's readme says what it's for
@@ -138,7 +136,7 @@ def there() -> dict[str, dict[str, str]]:
     """Return every test, by its folder, with what it needs."""
     return {
         folder: {n: need(folder, n) for n in sorted(names(folder))}
-        for folder in (f'{kind}/{part}' for kind in TYPES if kind != NONE for part in parts(kind))
+        for folder in (f'{kind}/{part}' for kind in TYPES for part in parts(kind))
     }
 
 
@@ -167,11 +165,10 @@ def words(its: list[str], part: str) -> str:
 def table() -> None:
     """Print how many tests there are of each type, by what they need."""
     every = [(f.split('/')[0], x) for f, its in there().items() for x in its.values()]
-    types = [kind for kind in TYPES if kind != NONE]
     wide = max(map(len, NEEDS)) + 2
-    print(' ' * wide + ''.join(f'{kind:>13}' for kind in types))
+    print(' ' * wide + ''.join(f'{kind:>13}' for kind in TYPES))
     for label in NEEDS:
-        counts = [sum(kind == k and label == x for k, x in every) for kind in types]
+        counts = [sum(kind == k and label == x for k, x in every) for kind in TYPES]
         print(f'{label:{wide}}' + ''.join(f'{n or "-":>13}' for n in counts))
 
 

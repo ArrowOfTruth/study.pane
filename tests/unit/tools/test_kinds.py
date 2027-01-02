@@ -10,9 +10,9 @@ class Real(Case):
     """The tests there really are."""
 
     def test_every_type_and_every_need_has_a_test(self) -> None:
-        """None is empty, but for what only a person can do."""
+        """None is empty."""
         there = kinds.there()
-        self.assertEqual({f.split('/')[0] for f in there}, {*kinds.TYPES} - {kinds.NONE})
+        self.assertEqual({f.split('/')[0] for f in there}, {*kinds.TYPES})
         self.assertEqual({x for its in there.values() for x in its.values()}, {*kinds.NEEDS})
         self.assertEqual([f for f, its in there.items() if not its], [])
 
