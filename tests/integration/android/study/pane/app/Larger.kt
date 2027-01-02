@@ -135,7 +135,7 @@ internal class Larger(private val on: Inside) {
     val place = IntArray(2).also(its::getLocationInWindow)
     return when {
       lines.any { layout.getEllipsisCount(it) > 0 } -> "cut short"
-      lines.any { layout.getLineWidth(it) > wide + 1 } -> "wider than its place"
+      lines.any { layout.getLineMax(it) > wide + 1 } -> "wider than its place"
       its !is EditText && layout.height > high + 1 -> "higher than its place"
       lines.drop(1).any { isInWord(layout.text, layout.getLineStart(it)) } -> "broken in a word"
       place[0] < 0 || place[0] + its.width > all.width -> "off the screen"
