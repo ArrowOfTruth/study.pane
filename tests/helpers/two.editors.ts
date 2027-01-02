@@ -51,6 +51,8 @@ export interface Two {
    * what these two kept. Each hears of it.
    */
   readonly comes: (html: string) => void;
+  /** Nothing can be written from now on, or again. What's typed then waits. */
+  readonly full: (isIt: boolean) => void;
   /** The note in the device's file. */
   readonly note: () => string;
   /** How often something was written. */
@@ -70,6 +72,7 @@ function host(course: string, day: string) {
   let waiting: Record<string, string> = {};
   let saves = 0;
   let active = 0;
+  let isFull = false;
   let frames: HTMLIFrameElement[] = [];
   let told: Array<() => unknown> = [];
   const timers = new WeakMap<
@@ -133,6 +136,13 @@ function host(course: string, day: string) {
       true,
     );
     w.Date.now = () => now;
+    // as the app does for what's written, and for what waits (Yours.kt)
+    const others = () => {
+      for (const f of frames) {
+        const other = f.contentWindow;
+        if (other && other !== w) told.push(() => other.typed?.());
+      }
+    };
     Object.assign(w, {
       setTimeout: (f: () => void, ms = 0) => {
         id += 1;
@@ -144,12 +154,10 @@ function host(course: string, day: string) {
         name: () => 'tab',
         mine: (c: string) => files[c] ?? '',
         keep: (c: string, text: string) => {
+          if (isFull) return false;
           files[c] = text;
           saves += 1;
-          for (const f of frames) {
-            const other = f.contentWindow;
-            if (other && other !== w) told.push(() => other.typed?.());
-          }
+          others();
           return true;
         },
         send: () => {},
@@ -157,7 +165,9 @@ function host(course: string, day: string) {
         stampOf: () => '',
         held: (k: string) => waiting[k] ?? '',
         hold: (k: string, text: string) => {
+          const isNew = text && text !== waiting[k];
           waiting[k] = text;
+          if (isNew) others();
         },
         files: (c: string, ext: string) => {
           const text = files[c + ext];
@@ -223,6 +233,7 @@ function host(course: string, day: string) {
     async fresh(html) {
       for (const f of frames) f.remove();
       [frames, told, files, waiting, saves, active] = [[], [], {}, {}, 0, 0];
+      isFull = false;
       const notes = {[day]: {html, at: 1000, saw: {}}};
       if (html) files[file] = JSON.stringify({version: 1, course, notes});
       await open();
@@ -283,6 +294,9 @@ function host(course: string, day: string) {
       const notes = {[day]: {html, at: now + 1, saw: {}}};
       files[file] = JSON.stringify({version: 1, course, notes});
       for (const n of [0, 1]) told.push(() => its(n).typed?.());
+    },
+    full(isIt) {
+      isFull = isIt;
     },
     note() {
       const text = files[file];

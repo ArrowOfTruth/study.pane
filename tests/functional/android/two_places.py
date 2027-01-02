@@ -10,6 +10,7 @@ from typing import Any
 from device import sh, shot, tablet, until
 from kit import (
     ask_page,
+    bounds,
     dump,
     more,
     one_day,
@@ -144,10 +145,15 @@ def side_by_side() -> str:
     return key
 
 
-def written_in_front() -> bool:
-    """Touch the left half, and say whether what's asked of the screen next is for that one."""
-    tap_at(tablet.w // 4, tablet.h // 2)
-    return top() == 'WkshtActivity'
+def written_in_front(right: bool = False) -> bool:
+    """Touch this half, and say whether what's asked of the screen next is for that one.
+
+    Android calls the written part in front before it's there to be read out. Until then the other
+    half is, which has a "Typed" too. So its own button, the menu, has to be there, in this half.
+    """
+    tap_at(tablet.w * (5 if right else 2) // 8, tablet.h // 2)
+    menu = bounds('Menu')
+    return top() == 'WkshtActivity' and menu is not None and (menu[0] > tablet.w // 2) == right
 
 
 def written(page: str) -> None:
@@ -257,8 +263,7 @@ def two_places_written() -> None:
     touch(right=False)
     typed(' bravo', key)
     written(NOTES)
-    tap_at(tablet.w * 5 // 8, tablet.h // 2)
-    settle(1)
+    until(lambda: written_in_front(right=True), 'the written part in front at the right')
     more('Typed')
     settle(2)
     for right, (word, more_) in enumerate(PAIRS[1:]):

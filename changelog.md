@@ -16,6 +16,7 @@ Reason: it corrects what could be lost: a held note could be lost; what you type
 ### Fixed
 
 - notes: A held note stays, whenever the page is opened or the clock is set
+- android: A word isn't there twice when a note is open in two places and can't be saved
 - android: Put both back when two marks look just the same
 - android: Go on when there's no memory for the journal
 - android: Let go of a mark that the library puts nowhere
