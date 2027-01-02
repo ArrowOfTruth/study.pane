@@ -52,6 +52,20 @@ void test('each file the pane writes is its own, whatever the computer is called
     ]) {
       assert.equal(its(other), false, `${name}: ${other}`);
     }
+    // its log, a file for each month, and only those
+    const logs = 'study.pane/cloud.sync/logs';
+    assert.ok(its(`${logs}/${called}/2027.01.txt`));
+    for (const other of [
+      `${logs}/tablet/2027.01.txt`,
+      `${logs}/${called}.2/2027.01.txt`,
+      `${logs}/${called}/2027.01.copy.2.txt`,
+      `${logs}/${called}/2027.01-${name}.txt`,
+      `${logs}/${called}/notes.txt`,
+      `${logs}/${called}/deeper/2027.01.txt`,
+      `${logs}/2027.01.txt`,
+    ]) {
+      assert.equal(its(other), false, `${name}: ${other}`);
+    }
     // a course that has a "-" itself
     assert.ok(its(`${mine}/bio-101.json`) && its(`${mine}/bio-101.cards.json`));
     assert.ok(!its(`${mine}/bio-102.json`));

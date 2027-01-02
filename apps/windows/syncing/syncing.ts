@@ -694,7 +694,7 @@ class Syncing {
       this.trouble = '';
       this.log.worked('sync');
       this.synced = seen;
-      this.waits = r.waits.length;
+      this.waits = r.waits.filter(p => !isLog(p)).length; // nothing of yours
       this.last = this.now();
       if (r.came) this.came(r.came);
       if (this.s.step === 'filling' && !this.waits) {

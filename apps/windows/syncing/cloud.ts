@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {codeOf, readOwn, sure, wordsOf} from '../../shared/rules/sure.ts';
+import {isLog} from '../device.log.ts';
 import {
   OURS,
   clear,
@@ -645,6 +646,8 @@ class Cloud {
     for (const its of [todo.up, todo.down]) {
       its.sort((a, b) => Number(this.last.has(a)) - Number(this.last.has(b)));
     }
+    // all that's yours goes before a log
+    todo.up.sort((a, b) => Number(isLog(a)) - Number(isLog(b)));
 
     for (const [i, p] of todo.up.entries()) {
       this.tell(`Uploading: ${i + 1} of ${todo.up.length}.`);

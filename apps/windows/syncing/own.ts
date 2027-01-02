@@ -1,7 +1,7 @@
-// This computer's own files of what's yours (progress.ts), as the syncing has
-// them (cloud.ts): which ones they are, and what to do when OneDrive has
-// another version of one than the last that both had. The one here counts, so an
-// older version that's back there is replaced. But two computers can have the
+// This computer's own files of what's yours (progress.ts), and its log
+// (device.log.ts), as the syncing has them (cloud.ts): which ones they are, and
+// what to do when OneDrive has another version of one than the last that both
+// had. The one here counts, so an older version that's back there is replaced. But two computers can have the
 // same name, and then they write the same file, or this one was put back to what
 // it was before. So both are put together then. Of a note that both typed in, one
 // text can give way: cloud.ts keeps a copy of every version that goes (meets).
@@ -44,6 +44,20 @@ const hasAll = (a: unknown, b: unknown): boolean =>
       ['is', 'parts', 'saw'].includes(k) || (k in b && hasAll(v, b[k])),
   );
 
+/** A month of a device's log (device.log.ts), by its place: [, device]. */
+const logged = (at: string) =>
+  /^study\.pane\/cloud\.sync\/logs\/([^/]+)\/\d{4}\.\d\d\.txt$/.exec(at) ?? [];
+/**
+ * One log from versions of it: the one that has every line of the others, or
+ * else each line once, in the order of their times, which they begin with.
+ */
+function asOneLog(versions: readonly string[]) {
+  const each = versions.map(v => new Set(v.split('\n').filter(Boolean)));
+  const all = new Set(each.flatMap(lines => [...lines]));
+  const whole = each.findIndex(lines => lines.size === all.size);
+  return versions[whole] ?? `${[...all].toSorted().join('\n')}\n`;
+}
+
 /**
  * One device's own file from one version of it, or from two, as text: always the
  * same for the same. at: its place in the courses' folder. Null when it isn't
@@ -51,6 +65,7 @@ const hasAll = (a: unknown, b: unknown): boolean =>
  * newer version of the pane wrote it, also if only a field says so.
  */
 function asOne(at: string, versions: readonly string[]) {
+  if (logged(at).length) return asOneLog(versions);
   const [, me, name] = placed(at);
   if (!me || !name) return null;
   const kind = kindOf(name);
@@ -91,7 +106,8 @@ const joined = (at: string, a: string, b: string) =>
  * with what kind it is. A second copy isn't: nobody writes it again, and taken
  * away anywhere, it's meant. The pane's has .copy.2 in its name (cloud.ts,
  * beside), and the one of OneDrive's own program a "-" and the computer's name.
- * A course can have a "-" too, and then it's there (isCourse).
+ * A course can have a "-" too, and then it's there (isCourse). Its log is one
+ * more such folder, with a file for each month.
  */
 function isOwn(
   computer: string,
@@ -99,6 +115,7 @@ function isOwn(
 ) {
   const its = folderName(computer);
   return (at: string) => {
+    if (logged(at)[1] === its) return true;
     const [, device, name] = placed(at);
     if (device !== its || !name) return false;
     const code = name.slice(0, name.length - kindOf(name).ext.length);
