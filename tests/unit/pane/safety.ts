@@ -5,6 +5,7 @@ import test from 'node:test';
 import {sure} from '../../../apps/shared/rules/sure.ts';
 import {
   fileOf,
+  isInside,
   isOwnPage,
   pageAddress,
 } from '../../../apps/windows/own.page.ts';
@@ -223,5 +224,24 @@ void test('an address that leads to no file is refused, and never throws', () =>
 void test("every page is loaded by an address that's made from its file, never by loadFile", () => {
   for (const f of files('apps/windows', '.ts')) {
     assert.doesNotMatch(read(f), /\.loadFile\(/, f);
+  }
+});
+
+void test('a file is in a folder only under it, never in one beside it that begins the same', () => {
+  const folder = path.resolve('courses');
+  for (const f of [
+    path.join(folder, 'map.html'),
+    path.join(folder, 'kite.101', 'product', 'map.html'),
+  ]) {
+    assert.ok(isInside(f, folder), f);
+  }
+  for (const f of [
+    folder,
+    `${folder}.html`,
+    path.join(`${folder}2`, 'map.html'),
+    path.join(`${folder} copy`, 'map.html'),
+    path.resolve('map.html'),
+  ]) {
+    assert.ok(!isInside(f, folder), f);
   }
 });

@@ -34,3 +34,10 @@ export const fileOf = (url: string) => {
  */
 export const isOwnPage = (url: string, pages: string) =>
   !!fileOf(url)?.startsWith(path.join(pages, path.sep));
+
+/**
+ * Whether a file is in this folder, however deep. A folder beside it whose name
+ * begins the same isn't it.
+ */
+export const isInside = (file: string, folder: string) =>
+  file.startsWith(path.join(folder, path.sep));

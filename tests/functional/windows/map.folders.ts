@@ -67,5 +67,18 @@ export const run: WindowTest['run'] = async t => {
     );
     own.destroy();
   }
+  // a link leads to a map only from inside the courses' folder, not to one in a
+  // folder beside it whose name begins the same
+  const beside = write(`${AT}.beside`, 'outside');
+  await js(
+    m,
+    `{const a=document.createElement('a');a.href=${JSON.stringify(pathToFileURL(beside).href)};document.body.append(a);a.click();a.remove()};1`,
+  );
+  await t.calm();
+  say(
+    !byKind('map').some(x => x.key === `map|${beside}`),
+    "a link to a folder beside the courses' folder opens nothing",
+  );
+  fs.rmSync(`${AT}.beside`, {recursive: true, force: true});
   t.app.exit(0);
 };

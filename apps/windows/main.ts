@@ -45,7 +45,7 @@ import {Follow} from './follow.ts';
 import {Hotkeys, isFree} from './hotkeys.ts';
 import {Live} from './syncing/live.ts';
 import {load as mapOf} from './maps.ts';
-import {fileOf, isOwnPage, pageAddress} from './own.page.ts';
+import {fileOf, isInside, isOwnPage, pageAddress} from './own.page.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
@@ -1255,7 +1255,7 @@ function start() {
         goTo(url, !e.initiator && hasViewer(win));
       } else if (/^file:.*\.html(#|$)/i.test(url)) {
         const p = fileOf(file);
-        if (p?.startsWith(ROOT) && fs.existsSync(p)) {
+        if (p && isInside(p, ROOT) && fs.existsSync(p)) {
           openMap(p, path.basename(p));
         }
       }
