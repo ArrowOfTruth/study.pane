@@ -130,8 +130,11 @@ internal object Unsaved {
     return whole
   }
 
-  /** Hears that a save is in its place, or kept, or that it's no good. */
-  fun end(whole: File) {
+  /**
+   * Hears that a save is in its place, or kept, or that it's no good, written to its end or not.
+   */
+  fun end(save: File) {
+    val whole = File(save.path.removeSuffix(TMP))
     if (whole !in writing) return
     whole.delete()
     writing.remove(whole)

@@ -18,7 +18,7 @@ from unittest import mock
 import github
 import python
 import run
-from standins import PANE, Case, Programs
+from standins import PANE, Case, Commits, Programs
 
 BRANCH = 'feat/t12-computer-syncs'
 NOW: dict[str, dict[str, Any]] = {
@@ -362,6 +362,28 @@ class Checking(GitHub):
         )
         self.stops('No such test', github.repeat, BRANCH, 'zz')
         self.stops('A branch is named', github.repeat, 'main', 'front')
+
+
+class Behind(Commits):
+    """What has to be in a branch before its check, in a real repo."""
+
+    def test_all_of_main_or_for_an_urgent_correction_all_of_release(self) -> None:
+        """An urgent correction has nothing of main that release lacks."""
+        self.instead(github, git=self.git)
+        released = self.commit('feat: what is out')
+        self.commit('feat: kites')
+        newest = self.commit('feat: tides')
+        self.git('update-ref', 'refs/remotes/origin/main', newest)
+        self.git('update-ref', 'refs/remotes/origin/release', released)
+        self.assertFalse(github.behind(), 'it has all of main')
+        self.git('switch', '-q', '--detach', 'HEAD~1')
+        self.commit('fix: begun at an older main')
+        self.assertTrue(github.behind())
+        self.git('switch', '-q', '--detach', released)
+        self.commit('fix: urgent')
+        self.assertFalse(github.behind(), 'it goes on from release')
+        self.git('update-ref', 'refs/remotes/origin/release', newest)
+        self.assertTrue(github.behind(), 'a newer one is out')
 
 
 class Quick(Case):
@@ -817,7 +839,8 @@ class Waiting(Case):
         )
 
 
-ITS = {'scripts', 'rules', 'windows', 'standards', 'build', 'inside'}  # what a push has tested
+# what a push has tested
+ITS = {'scripts', 'rules', 'windows', 'steps', 'standards', 'build', 'inside'}
 UNLESS = "needs.had.outputs.passed != 'true'"  # it has passed already: the job had looks
 
 
@@ -1228,7 +1251,12 @@ class OnGitHub(Case):
         """Names of branches."""
         self.there: list[str] = []
         self.instead(github, git=self.listed)
-        for new in ('fix/t21-known-bugs', 'ci/t91-names-by-ticket', 'feat/t3-kites-b'):
+        for new in (
+            'fix/t21-known-bugs',
+            'ci/t91-names-by-ticket',
+            'feat/t3-kites-b',
+            'hotfix/t4-kites-fall',  # which types there are, only the hook knows
+        ):
             self.assertEqual(github.named(new), '', new)
         for vague in ('feat/t21-new-changes-test', 'fix/t21-tests-b'):
             self.assertIn("doesn't say what the work is", github.named(vague), vague)

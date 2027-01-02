@@ -82,6 +82,9 @@ def test(
         try:
             before()
             said = there(name)
+            for line in said.splitlines():
+                if ': found.' in line:  # what it found out, such as how long something took
+                    print(f'  inside_{name}: {line.partition("=")[2]}', flush=True)
             assert 'said=fine' in said, said
         finally:
             if after:
@@ -89,6 +92,20 @@ def test(
 
     run.__name__ = f'inside_{name}'
     run.__doc__ = f'Run {name.capitalize()}.kt inside the app.'
+    return run
+
+
+def ends(name: str) -> FunctionType:
+    """Make the test that has the app end itself in the middle of this, and then opens it again."""
+
+    def run() -> None:
+        said = there(name)
+        assert 'Process crashed' in said, said  # or it never came to that
+        said = there('back')
+        assert 'said=fine' in said, said
+
+    run.__name__ = f'inside_{name}'
+    run.__doc__ = f'End the app ({name}), and see that all that was written is there.'
     return run
 
 
@@ -146,6 +163,7 @@ INSIDE = [
             'gone',
             'gone_long',
             'closed',
+            'closed_pencil',
             'written',
             'written_long',
             'anew',
@@ -158,6 +176,55 @@ INSIDE = [
             'shades_long',
             'reads',
             'reads_long',
+            'giving_soon',
+            'journal_lands',
+            'journal_fails',
+            'journal_unsure',
+            'journal_pens',
+            'journal_slow',
+            'journal_button',
+            'journal_cut',
+            'journal_lifted',
+            'journal_goes',
+            'journal_without',
+            'journal_stayed',
+            'journal_edge',
+            'journal_words',
+            'journal_writing',
+            'journal_late',
+            'journal_late_next',
+            'journal_late_unsaved',
+            'journal_late_turned',
+            'journal_marks',
+            'journal_late_home',
+            'journal_refused',
+            'journal_another',
+            'rounds_1',
+            'rounds_2',
+            'rounds_3',
+        )
+    ),
+    # only: with nothing that was written during the save
+    *(
+        ends(name)
+        for name in (
+            'ends_resting',
+            'ends_lifted',
+            'ends_drawn',
+            'ends_waiting',
+            'ends_program',
+            'ends_failed',
+            'ends_untold',
+            'ends_writing',
+            'ends_writing_only',
+            'ends_written',
+            'ends_written_only',
+            'ends_named',
+            'ends_named_only',
+            'ends_placed',
+            'ends_placed_only',
+            'ends_over',
+            'ends_over_only',
         )
     ),
 ]

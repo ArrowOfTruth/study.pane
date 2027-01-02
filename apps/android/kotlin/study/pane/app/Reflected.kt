@@ -83,6 +83,11 @@ internal enum class Reflected(
     field = "annotationsManager",
     gives = "androidx.pdf.annotation.manager.PdfAnnotationsManager",
   ),
+  EDITOR(
+    type = MODEL,
+    field = "annotationsEditor",
+    gives = "androidx.pdf.annotation.PdfAnnotationsEditor",
+  ),
   RECORDS(type = MODEL, field = "recordsHistoryManager", gives = RECORDER),
   SAVE_STATE(
     type = MODEL,
@@ -106,16 +111,6 @@ internal enum class Reflected(
     type = PAGES,
     field = "handleRegistry",
     gives = "androidx.pdf.annotation.registry.AnnotationHandleRegistry",
-  ),
-  OPERATIONS(
-    type = PAGES,
-    field = "operationsTracker",
-    gives = "androidx.pdf.annotation.operations.AnnotationOperationsTracker",
-  ),
-  READ_PAGES(
-    type = PAGES,
-    field = "annotationsRepository",
-    gives = "androidx.pdf.annotation.repository.AnnotationsRepository",
   ),
   RECORD_LISTS(
     type = RECORDER,
