@@ -5682,6 +5682,16 @@ input[type='range']:focus-visible {
     position: static;
   }
 
+  /* the days that are left: a column as wide as their word, and narrower gaps from half as large again */
+  .left3 {
+    grid-template-columns: minmax(0, 1fr) auto max(
+        34px,
+        calc(28px * var(--larger))
+      );
+    column-gap: calc(12px - 6px * var(--much));
+    padding-inline: calc(14px - 6px * var(--much));
+  }
+
   /* the calendar */
   .wholemonth {
     --week: max(140px, 100px * var(--larger));
