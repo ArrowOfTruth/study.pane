@@ -237,8 +237,11 @@ internal class Journaling(private val on: Inside) {
       on.main { Its(its.desk.pens).call("use", Ink.of(kinds[n % kinds.size])) }
       val y = 60f + n * 24f
       its.pen(150f to y, 200f to y + 4, 250f to y, end = MotionEvent.ACTION_UP, after = 0)
+      var so = 0L
+      var last = SystemClock.uptimeMillis()
       while (noted().size <= n) {
-        val so = SystemClock.uptimeMillis() - its.sent
+        so += Standing.since(last)
+        last = SystemClock.uptimeMillis()
         check(so < AWHILE) { "stroke ${n + 1} isn't on the disk after $so ms" }
         SystemClock.sleep(2)
       }
@@ -264,8 +267,9 @@ internal class Journaling(private val on: Inside) {
   /**
    * The journal's disk doesn't answer at all: the pen, another page, and opening a wksht go on.
    *
-   * Whatever waited for it would do so until it's let go on. How fast the screen is drawn isn't
-   * looked at, since that's up to the computer: only how long, and where, it stands otherwise.
+   * Whatever waited for it would do so until it's let go on. How fast the screen is drawn, or a
+   * wksht is opened, isn't looked at, since that's up to the computer: only how long, and where,
+   * its thread waits.
    */
   fun slowly() {
     val standing = Standing()

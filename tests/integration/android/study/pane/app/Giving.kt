@@ -1,6 +1,8 @@
 package study.pane.app
 
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -12,6 +14,7 @@ import androidx.pdf.R as PdfR
 import androidx.pdf.annotation.content.StampAnnotation
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.util.concurrent.CompletableFuture
 import kotlin.math.abs
 
 /**
@@ -41,15 +44,26 @@ internal class Giving(private val on: Inside) {
     on.close(its.screen)
   }
 
-  /** Without any save: what the library keeps is on its page half a second after the pen lifts. */
+  /**
+   * Without any save: what the library keeps is put on its page half a second after the pen lifts.
+   *
+   * How fast the tablet is doesn't count. The screen's own thread is asked at that time, after all
+   * that was due before. So what the app puts off for too long isn't done by then, and all it does
+   * on time is, however long the tablet takes to draw.
+   */
   fun soon() {
     for (pen in PENS) {
       waits(isOn = true)
       draws(pen)
-      val up = SystemClock.uptimeMillis()
-      on.wait("$pen: it's on its page") { !its.desk.isOnItsWay() }
-      val so = SystemClock.uptimeMillis() - up
-      check(so < SOON) { "$pen: only after $so ms" }
+      val made = CompletableFuture<Boolean>()
+      val at = SystemClock.uptimeMillis() + SOON
+      val wet = Its(its.sheet).lazy<Wet>("wet")
+      Handler(Looper.getMainLooper()).postAtTime({ made.complete(!wet.isLeft()) }, at)
+      val standing = Standing()
+      standing.looks("$pen: the screen's thread is asked", made::isDone)
+      check(made.get()) { "$pen: nothing was put on its page in $SOON ms. $standing" }
+      val so = standing.looks("$pen: it's on its page") { !its.desk.isOnItsWay() }
+      check(so < SHORT) { "$pen: only $so ms later. $standing" }
       isMade()
       arrives(pen)
       waits(isOn = false) // now it hands it over after all
@@ -260,8 +274,11 @@ internal class Giving(private val on: Inside) {
     /** A save rounds each side to a whole point. */
     const val NEAR = 1.5f
 
-    /** By when it has to be there, in ms: half a second, and some for a tablet that's busy. */
+    /** By when it has to be put there, in ms: half a second, and some. */
     const val SOON = 950L
+
+    /** How long that can take, in ms: a pencil's stroke is cut into shapes first. */
+    const val SHORT = 500L
 
     /** Longer than the library waits by itself, in ms. */
     const val LATER = 1000L

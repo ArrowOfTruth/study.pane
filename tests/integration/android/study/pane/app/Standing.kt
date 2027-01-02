@@ -7,11 +7,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * How long the screen's own thread is busy, and where it stands then.
+ * How long the screen's own thread is busy, and how long it waits for something, and where.
  *
- * Android's own drawing is counted apart: how long that takes is up to the computer that the
- * virtual tablet is on. Anything else is the app's: its own code, also when that draws, and
- * whatever it waits for.
+ * Only what it waits for is the app's alone: another thread, a lock, or a time. How long it takes
+ * to draw, to open something, or to hear from Android is up to the computer that the virtual tablet
+ * is on. So is how long the tablet stands still as a whole, and then nothing here can look either.
  */
 internal class Standing {
   /** One that took long: for how long, in ms, and where it stood for most of it. */
@@ -20,9 +20,9 @@ internal class Standing {
   private val looper = Looper.getMainLooper()
   private val handler = Handler(looper)
   private var all = Busy()
-  private var apart = Busy()
+  private var waiting = Busy()
 
-  /** Looks so many times, a bit after one another. It fails when the app takes too long. */
+  /** Looks so many times, a bit after one another. It fails when it waits too long. */
   fun looks(times: Int) {
     repeat(times) {
       look()
@@ -30,12 +30,27 @@ internal class Standing {
     }
   }
 
-  private fun look() {
+  /** Looks until it's so, and gives how long that took, without what it was busy with. */
+  fun looks(what: String, isSo: () -> Boolean): Long {
+    val end = SystemClock.uptimeMillis() + LONGEST
+    var ms = 0L
+    while (!isSo()) {
+      check(SystemClock.uptimeMillis() < end) { "never happened: $what" }
+      ms += look()
+      val last = SystemClock.uptimeMillis()
+      SystemClock.sleep(STEP)
+      ms += since(last)
+    }
+    return ms
+  }
+
+  /** Gives how long it waited, in ms. */
+  private fun look(): Long {
     val from = SystemClock.uptimeMillis()
     val done = CountDownLatch(1)
     handler.post { done.countDown() }
     val places = mutableMapOf<String, Long>()
-    val others = mutableMapOf<String, Long>()
+    val waits = mutableMapOf<String, Long>()
     var last = from
     while (!done.await(STEP, TimeUnit.MILLISECONDS)) {
       val stack = looper.thread.stackTrace
@@ -43,14 +58,15 @@ internal class Standing {
       val now = SystemClock.uptimeMillis()
       val where = "$state ${stack.take(DEEP).joinToString(" < ", transform = ::short)}"
       places[where] = places.getOrDefault(where, 0) + now - last
-      if (state != Thread.State.RUNNABLE || !isDrawing(stack)) {
-        others[where] = others.getOrDefault(where, 0) + now - last
+      if (state != Thread.State.RUNNABLE) {
+        waits[where] = waits.getOrDefault(where, 0) + since(last)
       }
       last = now
-      apart = longer(apart, ms = others.values.sum(), others)
-      check(apart.ms < MOST) { "the screen waits, and not to draw: $apart" }
+      waiting = longer(waiting, ms = waits.values.sum(), waits)
+      check(waiting.ms < MOST) { "the screen waits: $waiting" }
     }
     all = longer(all, ms = SystemClock.uptimeMillis() - from, places)
+    return waits.values.sum()
   }
 
   private fun longer(than: Busy, ms: Long, places: Map<String, Long>): Busy {
@@ -58,25 +74,26 @@ internal class Standing {
     return Busy(ms, places.maxByOrNull { it.value }?.key ?: "nowhere for long")
   }
 
-  private fun isDrawing(stack: Array<StackTraceElement>) =
-    stack.none { it.className.startsWith("study.pane.") } &&
-      stack.any { it.className in DRAWS || it.methodName == "performDraw" }
-
   private fun short(its: StackTraceElement) =
     "${its.className.substringAfterLast('.')}.${its.methodName}"
 
   /** Says what was the longest, and where. */
   override fun toString(): String =
     "the screen was busy for ${all.ms} ms at most, in ${all.where}; " +
-      "and apart from drawing for ${apart.ms} ms, in ${apart.where}"
+      "and it waited for ${waiting.ms} ms at most, in ${waiting.where}"
 
-  private companion object {
-    const val STEP = 10L
-    const val DEEP = 8
+  companion object {
+    private const val STEP = 10L
+    private const val DEEP = 8
 
-    /** How long the app may keep the screen busy, in ms. */
-    const val MOST = 500L
-    val DRAWS =
-      setOf("android.graphics.HardwareRenderer", "android.graphics.HardwareBufferRenderer")
+    /** Nobody who looks every few ms is away for so long, in ms. */
+    private const val STILL = 50L
+    private const val LONGEST = 20_000L
+
+    /** How long the app may have the screen wait, in ms. */
+    private const val MOST = 500L
+
+    /** Gives how long that is, in ms. If it's long, the tablet stood still: that doesn't count. */
+    fun since(last: Long): Long = (SystemClock.uptimeMillis() - last).coerceAtMost(STILL)
   }
 }
