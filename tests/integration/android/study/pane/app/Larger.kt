@@ -23,7 +23,7 @@ internal class Larger(private val on: Inside) {
 
   /** Does all of it. */
   fun run() {
-    ServerSocket(0, 9, InetAddress.getLoopbackAddress()).use { silent ->
+    ServerSocket(0, 9, InetAddress.getByName("127.0.0.1")).use { silent ->
       // OneDrive's version never comes, so the bars stay while they're looked at
       Inside.signIn(context, "http://127.0.0.1:${silent.localPort}")
       Inside.pdf(here, Color.WHITE)
