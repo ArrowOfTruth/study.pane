@@ -258,6 +258,12 @@ const joinAll = (
 ) => {
   for (const [id, e] of Object.entries(more)) items[id] = merge([items[id], e]);
 };
+/** Each sitting once, also when it's there already. */
+const joinLog = (d: ProgressFile, more: readonly Sitting[]) => {
+  if (!more.length) return;
+  const had = new Set(d.log.map(x => JSON.stringify(x)));
+  d.log.push(...more.filter(x => !had.has(JSON.stringify(x))));
+};
 export const KIND: Kind<ProgressFile, ProgressChange, ProgressFile> = {
   what: 'progress',
   ext: '',
@@ -278,12 +284,11 @@ export const KIND: Kind<ProgressFile, ProgressChange, ProgressFile> = {
   },
   join: (d, waits) => {
     joinAll(d.items, waits.items);
-    d.log.push(...waits.log);
+    joinLog(d, waits.log);
   },
   both: (d, other) => {
     joinAll(d.items, other.items);
-    const had = new Set(d.log.map(x => JSON.stringify(x)));
-    d.log.push(...other.log.filter(x => !had.has(JSON.stringify(x))));
+    joinLog(d, other.log);
   },
   mark: d => Object.values(d.items).map(e => Object.values(e.set ?? {})),
 };

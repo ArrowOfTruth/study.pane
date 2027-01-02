@@ -26,7 +26,7 @@ import {
 } from './cloud.ts';
 import {joined} from '../progress.ts';
 import {OWN, courses} from '../where.ts';
-import {copied, copy, into, named, ready, whole} from '../whole.ts';
+import {copied, copy, into, wholeLater, named, ready, whole} from '../whole.ts';
 import {readOwn, wordsOf} from '../../shared/rules/sure.ts';
 import type {Ask, Choice, Rules} from './cloud.ts';
 import type {Live} from './live.ts';
@@ -166,8 +166,9 @@ const read = <T extends object>(f: string): Partial<T> => {
   }
 };
 const stat = (f: string) => fs.statSync(f, {throwIfNoEntry: false});
+const text = (o: object) => `${JSON.stringify(o, null, 1)}\n`;
 const write = (f: string, o: object) => {
-  whole(f, `${JSON.stringify(o, null, 1)}\n`);
+  whole(f, text(o));
 };
 
 /**
@@ -287,24 +288,30 @@ class Syncing {
     this.told();
   }
 
+  /** The same for what you choose in Settings: the windows go on meanwhile. */
+  async saves() {
+    this.told();
+    await wholeLater(this.file, () => text(this.s));
+  }
+
   // ---- what you do
 
-  pause(on: boolean) {
+  async pause(on: boolean) {
     this.s = {...this.s, paused: on};
-    this.save();
     if (on) {
       this.cloud?.stop();
     } else {
       this.soon(0);
     }
+    await this.saves();
   }
   /**
    * Whether it goes on while the pane is closed (main.ts). It does, until you
    * say otherwise.
    */
-  whileClosed(on: boolean) {
+  async whileClosed(on: boolean) {
     this.s = {...this.s, closed: on};
-    this.save();
+    await this.saves();
   }
   get goesOn() {
     return (
@@ -321,12 +328,12 @@ class Syncing {
   /**
    * Have the books, or the saved vids, on this computer, or only in OneDrive.
    */
-  want(which: string, on: boolean) {
+  async want(which: string, on: boolean) {
     if (which !== 'books' && which !== 'vids') return;
     const rest = this.s.off.filter(x => x !== which);
     this.s = {...this.s, off: on ? rest : [...rest, which]};
-    this.save();
     this.soon(0);
+    await this.saves();
   }
   /** What's only in OneDrive: each file's full path here, as if it were. */
   away() {

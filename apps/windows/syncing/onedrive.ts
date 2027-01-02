@@ -90,13 +90,19 @@ const item = (x: Partial<Raw>): Item => ({
 });
 
 /**
- * fetch: how it asks. kept: { get(), set(text or null) }, where the sign-in
+ * fetch: how it asks. kept: { get(), set(text), drop() }, where the sign-in
  * stays, locked by Windows for this user. test: { login, files }, the tests'
  * stand-in, on this computer only.
  */
 class Drive {
   readonly fetch: (url: string, o: RequestInit) => Promise<Response>;
-  readonly kept: {get: () => string | null; set: (x: string | null) => void};
+  readonly kept: {
+    get: () => string | null;
+    /** It's over once the disk has it. */
+    set: (x: string) => Promise<void> | void;
+    /** Done at once. It throws if you're still signed in after it. */
+    drop: () => void;
+  };
   readonly wait: number;
   readonly login: string;
   readonly files: string;
@@ -196,7 +202,7 @@ class Drive {
   /** Forget the sign-in on this computer. */
   signOut() {
     this.pass = null;
-    this.kept.set(null);
+    this.kept.drop(); // in this step, and it throws if it can't
   }
 
   async token(b: Record<string, string>) {
@@ -226,9 +232,16 @@ class Drive {
     if (!a.body.access_token) {
       throw new Trouble("Microsoft's answer had no sign-in in it.");
     }
-    if (a.body.refresh_token) this.kept.set(a.body.refresh_token);
+    // first, so that signing out while the disk takes it ends both
     this.pass = a.body.access_token;
     this.until = Date.now() + ((a.body.expires_in ?? 3600) - 300) * 1000;
+    if (!a.body.refresh_token) return;
+    try {
+      await this.kept.set(a.body.refresh_token);
+    } catch (e) {
+      this.pass = null;
+      throw e;
+    }
   }
   /**
    * The pass to send. Give the one that was refused, to get another. Only one

@@ -241,6 +241,7 @@ export const run: WindowTest['run'] = async t => {
   );
   Object.assign(globalThis, {setTimeout: later});
   Date.now = now;
+  await calm(); // and its name is on the disk too
   say(
     held.size === 2 &&
       stay.every((x, i) => x === were[i]) &&

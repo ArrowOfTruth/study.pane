@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {Caption} from '../shared/page/pane.ts';
 import {sure} from '../shared/rules/sure.ts';
-import {whole} from './whole.ts';
+import {wholeLater} from './whole.ts';
 // letters at once, which is two lines, and the seconds between two words that
 // end a caption
 const LONG = 80;
@@ -107,23 +107,24 @@ const name = (file: string) =>
  * else is touched.
  */
 const seen = new Map<string, number>();
-function write(files: readonly string[], folder: string) {
-  for (const file of files) {
+async function write(files: readonly string[], folder: string) {
+  const one = async (file: string) => {
     const to = path.join(folder, name(file));
     const start = `{"format":${FORMAT},`;
     try {
       const when = fs.statSync(file).mtimeMs;
-      if (seen.get(to) === when && fs.existsSync(to)) continue;
+      if (seen.get(to) === when && fs.existsSync(to)) return;
       const old = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : '';
       if (!old.startsWith(start) || fs.statSync(to).mtimeMs < when) {
         const all = `${start}"captions":${JSON.stringify(read(file))}}\n`;
-        if (all !== old) whole(to, all);
+        if (all !== old) await wholeLater(to, () => all);
       }
       seen.set(to, when);
     } catch {
       /* OneDrive has it for a moment: the next time */
     }
-  }
+  };
+  await Promise.all(files.map(async f => one(f)));
 }
 
 export {captions, read, name, write};

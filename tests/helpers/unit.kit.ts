@@ -69,7 +69,7 @@ const put = (f: string, d: unknown) => {
 };
 const mark = (p: Progress, id: string, done: boolean, was?: string) => {
   p.change(C, id, {done: done ? new Date().toISOString() : null}, was);
-  assert.deepEqual(p.save(), []);
+  assert.deepEqual(p.saveNow(), []);
 };
 const done = (p: Progress, id: string, was?: string) =>
   !!p.get(C).of(id, was).done;
