@@ -38,6 +38,13 @@ internal class Cloud {
   /** Told who asks what, before the question arrives and after it's answered. */
   @Volatile var meanwhile: (who: String, what: String, isAfter: Boolean) -> Unit = { _, _, _ -> }
 
+  /**
+   * Told each call of the app that changes something, before it and after it (Stepped).
+   *
+   * Only for devices that are made for it.
+   */
+  @Volatile var stepped: (who: String, call: String, isAfter: Boolean) -> Unit = { _, _, _ -> }
+
   /** Told that a newer copy took the place of a device's open wksht, now open with this in it. */
   @Volatile var took: (who: String, text: String) -> Unit = { _, _ -> }
 

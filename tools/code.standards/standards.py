@@ -480,7 +480,9 @@ def detekt(at: Path, files: list[str]) -> list[list[str]]:
     if at == PANE:
         with COMPILING:
             app = builder().compiled()
-        classpath = [other('junit'), other('jacoco-agent'), *app]
+        # the compiler has ASM in it, which the syncing's tests change the app's classes with
+        asm = kotlinc() / 'lib/kotlin-compiler.jar'
+        classpath = [other('junit'), other('jacoco-agent'), *app, asm]
     settings = SETTINGS / 'detekt.yml'
     friends = with_friends(classpath)
     # The tests' stand-ins would be taken for the real classes everywhere else. The app's tests use

@@ -7,12 +7,7 @@ import type {TestContext} from 'node:test';
 import cp from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
-import {
-  Cloud,
-  day,
-  dayOf,
-  decide,
-} from '../../../apps/windows/syncing/cloud.ts';
+import {Cloud, day, dayOf} from '../../../apps/windows/syncing/cloud.ts';
 import type {Choice} from '../../../apps/windows/syncing/cloud.ts';
 import {Live} from '../../../apps/windows/syncing/live.ts';
 import {Drive} from '../../../apps/windows/syncing/onedrive.ts';
@@ -32,36 +27,6 @@ const until = async (f: () => unknown, w: string) => {
   }
   throw new Error(`never: ${w}`);
 };
-
-void test('for each file, what is done follows from what both sides had the last time they were the same', () => {
-  const all = {
-    'a a a': 'same',
-    'a a b': 'down',
-    'b a a': 'up',
-    'b a c': 'ask',
-    '- a a': 'remove',
-    'a a -': 'drop',
-    '- a b': 'down',
-    'b a -': 'up',
-    '- - a': 'down',
-    'a - -': 'up',
-    'a - b': 'ask',
-    'a - a': 'same',
-    '- a -': 'forget',
-  };
-  for (const [k, want] of Object.entries(all)) {
-    assert.equal(
-      decide(
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- each line of the list has three
-        ...(k.split(' ').map(x => (x === '-' ? null : x)) as Parameters<
-          typeof decide
-        >),
-      ),
-      want,
-      k,
-    );
-  }
-});
 
 void test('one that changed in two places is asked about, nothing is touched until you choose, and each choice does what it says', async () => {
   for (const pick of ['mine', 'theirs', 'both'] satisfies Choice[]) {

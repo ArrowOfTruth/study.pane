@@ -310,7 +310,8 @@ def on_windows(names: list[str]) -> str:
     """
     if windows := kinds.words([n for n in names if n != 'unit'], 'windows'):
         return windows
-    scripts = 'integration syncing cloud syncing'  # and not the app's rounds, which it has too
+    # and not the app's rounds, which it has too
+    scripts = 'integration syncing cloud every.step syncing'
     return f'unit pane performance pane {scripts}' if names else ''
 
 
