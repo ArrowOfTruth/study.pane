@@ -62,7 +62,12 @@ export const run: WindowTest['run'] = async t => {
   await asItWas();
   await js(m, "document.querySelector('#own').remove()");
   const after = await steadied(m);
+  const then = await js<string>(m, 'document.body.innerText');
   await after.asItWas();
+  say(
+    then.includes('Tuesday, February 2'),
+    'and that day is one with classes, always the same',
+  );
   say(
     ours.includes(os.homedir()) && !after.ours.length,
     'a page that says something of this computer is found',
