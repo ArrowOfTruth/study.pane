@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -96,6 +97,9 @@ internal open class Box protected constructor(protected val activity: Activity) 
     val its = AlertDialog.Builder(activity).setView(scroll).create()
     dialog = its
     Opener.still(its)
+    // Android doesn't ask a box without a place to type about the keyboard. So the one you typed in
+    // over it could close, and the keyboard stay (2027.01.02)
+    its.window?.clearFlags(FLAG_ALT_FOCUSABLE_IM)
     val room = activity.resources.displayMetrics.widthPixels - px(16)
     its.window?.setLayout(min(px(400), room), WRAP)
   }

@@ -2,12 +2,12 @@
 
 On a split screen, Android itself notes whether the keyboard is wanted, and keeps that note when
 the split screen is gone. If you left while the keyboard was up, the note stays "wanted": then the
-keyboard comes up by itself each time a screen closes over another one. Part of
+keyboard comes up by itself each time a screen or a box closes over another one. Part of
 tablet.py, which runs it.
 """
 
 from device import APP, sh, shot, tablet, until
-from kit import fresh, opened, press, settle, top
+from kit import favorite, fill, fresh, opened, press, says, settle, tap, top
 from two_places import side_by_side, touch
 from waits import end
 
@@ -75,3 +75,24 @@ def keyboard_let_go() -> None:
     settle(1)
     press('back')
     until(is_up, 'the keyboard again, where you were typing')
+
+
+def keyboard_color_box() -> None:
+    """Put the keyboard away with the color box, also when Android notes that it's wanted.
+
+    The app ended while you typed on a split screen, as it does for an update, so nobody could take
+    the note back. Another app can leave it behind too.
+    """
+    typing()
+    end()
+    opened()
+    favorite(3, change=True)
+    tap('Any color')
+    tap('Hex')
+    until(is_up, 'the keyboard')
+    fill('0B8043')
+    until(lambda: not is_up(), 'the keyboard gone')
+    says('Change favorite pen')
+    typing()  # and the note is taken back, for the tests after this one
+    press('back')
+    until(lambda: not is_up(), 'the keyboard gone from the split screen')

@@ -114,7 +114,7 @@ from drive import (  # noqa: E402 - found once the path above is set
 )
 from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
-from keyboard import keyboard_let_go  # noqa: E402 - found once the path above is set
+from keyboard import keyboard_color_box, keyboard_let_go  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
@@ -262,6 +262,7 @@ TESTS: list[FunctionType] = [
     two_places_takes_out,
     two_places_cursor,
     keyboard_let_go,
+    keyboard_color_box,
     studies,
     marked,
     popped,
