@@ -3,6 +3,8 @@ package study.pane.app
 import android.graphics.Matrix
 import android.view.MotionEvent
 import androidx.ink.brush.Brush
+import androidx.ink.strokes.Stroke
+import androidx.pdf.annotation.content.PdfAnnotation
 import androidx.pdf.ink.util.toStampAnnotation
 
 /**
@@ -25,9 +27,29 @@ internal class Lifted(
     val traced: Traced,
   )
 
+  /**
+   * One that isn't on its page yet.
+   *
+   * Cutting a pencil stroke into shapes is a lot of work, and the next one is being drawn by then.
+   * So it's done once, by the thread that needs it first: the journal's, or the pencil's own.
+   */
+  private class Told(val page: Int, traced: Traced, isPencil: Boolean, journal: Journal) {
+    private val stroke by lazy(traced::stroke)
+    val pen: JournaledMark.Pen by lazy { stroke.pen() }
+    val pieces: List<PdfAnnotation> by lazy {
+      if (isPencil) Shading.of(stroke, page) else listOf(stroke.toStampAnnotation(page))
+    }
+
+    /** What the journal has of it. The last here: its thread can ask for the others at once. */
+    val early = journal.early {
+      val marks = pieces.mapIndexed { n, one -> one.journaled(pen.takeIf { n == 0 }) }
+      marks.filterNotNull().takeIf { it.size == marks.size }
+    }
+  }
+
   private val edge = Edge(where)
   private var line: Line? = null
-  private val early = mutableMapOf<Long, Journal.Early>()
+  private val early = mutableMapOf<Long, Told>()
 
   /** Those that are marks along words: the library puts them there later, in this order. */
   private val marks = ArrayDeque<Journal.Early>()
@@ -75,17 +97,14 @@ internal class Lifted(
   private fun ends(its: Line, down: Long) {
     line = null
     val journal = journal() ?: return
-    early[down] = journal.early {
-      val stroke = its.traced.stroke()
-      val pieces =
-        if (its.isPencil) {
-          Shading.of(stroke, its.page)
-        } else {
-          listOf(stroke.toStampAnnotation(its.page))
-        }
-      val marks = pieces.mapIndexed { n, one -> one.journaled(stroke.pen().takeIf { n == 0 }) }
-      marks.filterNotNull().takeIf { it.size == marks.size }
-    }
+    early[down] =
+      Told(page = its.page, traced = its.traced, isPencil = its.isPencil, journal = journal)
+  }
+
+  /** Gives what cuts this pencil stroke into shapes. If it was cut for the journal, it's that. */
+  fun cut(down: Long?, stroke: Stroke, page: Int): () -> List<PdfAnnotation> {
+    val told = early[down]?.takeIf { it.page == page }
+    return { told?.takeIf { it.pen == stroke.pen() }?.pieces ?: Shading.of(stroke, page) }
   }
 
   /**
@@ -94,13 +113,13 @@ internal class Lifted(
    * It's only let go of once that worked: if it fails, the stroke is still on its way.
    */
   fun put(down: Long?, puts: (Journal.Early?) -> Unit) {
-    puts(early[down])
+    puts(early[down]?.early)
     early.remove(down)
   }
 
   /** Hears that these never get on a page, if they aren't there by now. */
   fun drop(downs: List<Long>) {
-    downs.mapNotNull(early::remove).forEach(::dropped)
+    for (told in downs.mapNotNull(early::remove)) dropped(told.early)
   }
 
   private fun dropped(early: Journal.Early) {
@@ -109,7 +128,7 @@ internal class Lifted(
 
   /** Hears that it's a mark along words. */
   fun isMark(down: Long) {
-    early.remove(down)?.let(marks::add)
+    early.remove(down)?.run { marks.add(early) }
   }
 
   /** Gives what the journal has of the next mark along words. */

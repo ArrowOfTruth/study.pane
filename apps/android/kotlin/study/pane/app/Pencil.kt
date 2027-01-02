@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit
  * there was anything to put there. `takes` hears which ones the library hands over, and says
  * whether they can be put on their page now. If not, they're put there later (give). `made` has
  * something put on its page that's all of one stroke, where the journal notes the pen's places too.
+ * `cuts` gives what cuts a stroke into shapes: the journal may have had that done already (Lifted).
  * `isLeft` says whether the screen is gone for good: then `theirs` puts nothing anywhere anymore.
  */
 internal class Pencil(
@@ -46,6 +47,7 @@ internal class Pencil(
   private val placed: (List<InProgressStrokeId>, Boolean) -> Unit,
   private val takes: (Set<InProgressStrokeId>) -> Boolean,
   private val made: (InProgressStrokeId, Stroke, () -> Unit) -> Unit,
+  private val cuts: (InProgressStrokeId, Stroke, Int) -> () -> List<PdfAnnotation>,
   private val isLeft: () -> Boolean,
 ) : InProgressStrokesFinishedListener {
   private val main = Handler(Looper.getMainLooper())
@@ -109,8 +111,8 @@ internal class Pencil(
 
   /** Beside the screen's own work, or the next stroke would wait for a large one. */
   private fun shade(id: InProgressStrokeId, stroke: Stroke) {
-    val page = pages[id]
-    aside({ page?.let { Sheets.tried("pencil") { Shading.of(stroke, it) } }.orEmpty() }) { shades ->
+    val cut = pages[id]?.let { cuts(id, stroke, it) }
+    aside({ cut?.let { Sheets.tried("pencil", it) }.orEmpty() }) { shades ->
       view.removeFinishedStrokes(setOf(id))
       if (shades.isNotEmpty()) made(id, stroke) { then(shades) }
       placed(listOf(id), shades.isNotEmpty())

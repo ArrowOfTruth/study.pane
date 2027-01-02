@@ -297,6 +297,9 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     desk?.run { lifted.put(wet.down(id), adds) } ?: adds(null)
   }
 
+  private fun cuts(id: InProgressStrokeId, stroke: Stroke, page: Int): () -> List<PdfAnnotation> =
+    desk?.run { lifted.cut(wet.down(id), stroke, page) } ?: { Shading.of(stroke, page) }
+
   private fun placed(ids: List<InProgressStrokeId>, isAny: Boolean) {
     desk?.run { lifted.drop(ids.mapNotNull(wet::down)) } // there was nothing to put there
     wet.placed(ids)
@@ -588,6 +591,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
         placed = ::placed,
         takes = ::takes,
         made = ::made,
+        cuts = ::cuts,
         isLeft = { desk?.run { screen.isDestroyed && !screen.isChangingConfigurations } == true },
       )
     ink?.addOnAnnotationEditListener(Marks())
