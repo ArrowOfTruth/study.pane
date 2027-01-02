@@ -117,17 +117,21 @@ const SMALL = 4_000_000; // bytes: read in one go, so nothing comes in between
 
 /**
  * What to do, from the check values of the file here, in OneDrive, and the last
- * time both were the same (null: not there).
+ * time both were the same (null: not there). own: only this computer writes it,
+ * so the one here counts, whatever became of OneDrive's. But one that was never
+ * the same as OneDrive's can be a new one with next to nothing in it.
  */
 function decide(
   here: string | null,
   base: string | null,
   there: string | null,
+  own: boolean,
 ): 'forget' | 'same' | 'ask' | keyof Todo {
   if (here === there) return here === null ? 'forget' : 'same';
   if (base === null) {
     return here === null ? 'down' : there === null ? 'up' : 'ask';
   }
+  if (own && here !== null) return 'up';
   if (here === base) return there === null ? 'drop' : 'down';
   if (there === base) return here === null ? 'remove' : 'up';
   // changed on one side and gone from the other: the one that was changed stays
@@ -272,8 +276,8 @@ class Over extends Error {
  * root: the courses' folder here. keep: a folder of this computer's own, for
  * what's known and the replaced files. drive: OneDrive (onedrive.ts). where: the
  * folder there, from its top.
- *  its(path): whether this computer alone writes that file, so its own always
- *  counts. made(path): whether it's made again anyway, so the newer one counts.
+ *  its(path): whether this computer alone writes that file, so the one here
+ *  counts (decide). made(path): whether it's made again anyway, so the newer one counts.
  *  near: another folder on this computer that may already have the files (the
  *  one OneDrive's own program keeps). It's only read, and a file from it counts
  *  only if it's exactly OneDrive's. first: this folder is being filled for the
@@ -560,14 +564,14 @@ class Cloud {
           continue;
         }
       }
-      let a: ReturnType<typeof decide> = decide(h, b, th);
+      // while the folder is filled, its own from before still comes
+      const own = !this.first && this.its(p);
+      let a: ReturnType<typeof decide> = decide(h, b, th, own);
       if (h !== null && a !== 'same' && this.held(p)) {
         this.waits.push(p);
         continue;
       }
-      if (a === 'ask' && this.its(p)) {
-        a = 'up';
-      } else if (a === 'ask' && s && t && this.made(p)) {
+      if (a === 'ask' && s && t && this.made(p)) {
         a = s.mtimeMs >= t.time ? 'up' : 'down';
       } else if (a === 'ask' && s && t && h !== null) {
         const q = this.state.asks[p];

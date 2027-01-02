@@ -1,6 +1,7 @@
 // The computer's syncing (apps/windows/syncing/cloud.ts) against a OneDrive in
 // memory: people, builders, and other devices change, move, and remove files at
 // random on both sides, also while it runs. Nothing anyone wrote may be lost.
+// What only this computer writes goes in OneDrive, or is an older one again.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -268,16 +269,28 @@ async function round(seed: number) {
     return Buffer.from(s);
   };
   const its = (p: string) => p.includes('/devices/me/');
+  // what was last written here in its own file, unless it was taken away here,
+  // or you chose the other one
+  const mine = new Map<string, string>();
+  const olds: Buffer[] = [];
   const made = (p: string) => p.endsWith('snapshot.json');
   const f = (p: string) => path.join(root, ...p.split('/'));
   const here = (p: string) => {
     fs.mkdirSync(path.dirname(f(p)), {recursive: true});
-    fs.writeFileSync(f(p), text(p, 'here'));
+    const fresh = text(p, 'here');
+    fs.writeFileSync(f(p), fresh);
+    if (its(p)) {
+      mine.set(p, String(fresh));
+      olds.push(fresh);
+    }
     clock += 1000;
     fs.utimesSync(f(p), clock / 1000, clock / 1000);
   };
   const there = (p: string) => {
-    if (its(p)) return;
+    if (its(p)) {
+      if (olds.length) drive.put(`${TOP}/${p}`, pick(olds), (clock += 1000));
+      return;
+    }
     drive.put(`${TOP}/${p}`, text(p, 'there'), (clock += 1000));
   };
   // what someone took away or wrote over knowing it
@@ -302,11 +315,10 @@ async function round(seed: number) {
     } else if (k < 0.7) {
       say(read(p));
       fs.rmSync(f(p), {force: true});
+      mine.delete(p);
     } else if (k < 0.8) {
-      if (!its(p)) {
-        say(drive.look(`${TOP}/${p}`)?.data);
-        drive.del(`${TOP}/${p}`);
-      }
+      say(drive.look(`${TOP}/${p}`)?.data);
+      drive.del(`${TOP}/${p}`);
     } else if (k < 0.9) {
       const q = pick(names);
       if (read(p) && !read(q) && !its(p) && !its(q) && !made(p) && !made(q)) {
@@ -337,12 +349,9 @@ async function round(seed: number) {
   let cloud = make();
   const answer = () => {
     for (const [p, q] of Object.entries(cloud.state.asks)) {
-      cloud.choose(
-        p,
-        pick<Choice>(['mine', 'theirs', 'both']),
-        q.here,
-        q.there,
-      );
+      const choice = pick<Choice>(['mine', 'theirs', 'both']);
+      cloud.choose(p, choice, q.here, q.there);
+      if (choice !== 'mine') mine.delete(p);
     }
   };
   try {
@@ -392,6 +401,11 @@ async function round(seed: number) {
         throw new Error(`not the same: ${p}`);
       }
     }
+    for (const [p, s] of mine) {
+      if (String(b.get(p)) !== s) {
+        throw new Error(`its own isn't ${s}: ${String(b.get(p))}`);
+      }
+    }
     const all = new Set([...b.values(), ...drive.bin].map(String));
     for (const c of cloud.copies()) {
       all.add(fs.readFileSync(c.file, 'utf8'));
@@ -405,7 +419,7 @@ async function round(seed: number) {
     fs.rmSync(dir, {recursive: true, force: true});
   }
 }
-export {Fake, round, quick};
+export {Fake, random, round, quick};
 if (import.meta.main) {
   const [first = 0, count = 200] = process.argv.slice(2).map(Number);
   const end = Date.now() + 55_000;
