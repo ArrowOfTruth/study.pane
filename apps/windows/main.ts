@@ -45,6 +45,7 @@ import {Follow} from './follow.ts';
 import {Hotkeys, isFree} from './hotkeys.ts';
 import {Live} from './syncing/live.ts';
 import {load as mapOf} from './maps.ts';
+import {isOwnPage} from './own.page.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
@@ -211,7 +212,7 @@ const makeSyncing = (
     ...more,
   });
 const ours = (e: IpcMainInvokeEvent) =>
-  !!e.senderFrame?.url.startsWith(`${pathToFileURL(PAGES).href}/`);
+  !!e.senderFrame && isOwnPage(e.senderFrame.url, PAGES);
 /** The window a page asks from. */
 const from = (e: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow =>
   // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- the same one comes back

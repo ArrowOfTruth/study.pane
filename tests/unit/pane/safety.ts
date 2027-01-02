@@ -1,7 +1,9 @@
 // What keeps the pane and the app safe, as it's written in the code: what a
 // page may load, what other apps may open, and what may leave the device.
+import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {sure} from '../../../apps/shared/rules/sure.ts';
+import {isOwnPage} from '../../../apps/windows/own.page.ts';
 import {PANE, assert, fs, path, read} from '../../helpers/unit.kit.ts';
 
 /**
@@ -136,5 +138,51 @@ void test('no key, password, or sign-in is written in the code', () => {
       /client_secret["'\s]*[:=]\s*["'][^"']|BEGIN (RSA |EC )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|refresh_token["'\s]*[:=]\s*["'][A-Za-z0-9._-]{20}/,
       f,
     );
+  }
+});
+
+// where a pane could be installed: signs that an address may write in more than
+// one way, and letters outside ASCII. Nothing is there: only addresses are read
+const HARD = path.resolve('a ~1 #2 %41 %', '[x]^{y}', 'é ü 日', 'built');
+
+/** The address as Chromium writes it: it leaves these signs as they are. */
+const asChromium = (f: string) =>
+  pathToFileURL(f).href.replaceAll(/%(?:7E|5B|5D|7C)/g, decodeURIComponent);
+
+void test("a page of the pane's own is one, however its address writes the folder it's in", () => {
+  const page = path.join(HARD, 'main.html');
+  for (const url of [
+    pathToFileURL(page).href,
+    asChromium(page),
+    `${asChromium(page)}?part=x%20y#h`,
+    asChromium(path.join(HARD, 'main page.html')),
+  ]) {
+    assert.ok(isOwnPage(url, HARD), url);
+  }
+});
+
+void test("no other page is taken for the pane's own", () => {
+  const pages = asChromium(HARD);
+  const beside = (...names: string[]) => asChromium(path.join(HARD, ...names));
+  for (const url of [
+    beside('..', 'other.html'),
+    beside('..', 'built2', 'main.html'),
+    beside('..', 'built.html'),
+    `${pages}/../other.html`,
+    `${pages}/%2e%2e/other.html`,
+    `${pages}/..%2Fother.html`,
+    `${pages}/..%5Cother.html`,
+    // not written as an address writes it: it leads to no file
+    `${pages}/100%.html`,
+    // an address with a host: another computer's file
+    beside('main.html').replace('file://', 'file://example.org'),
+    beside('main.html').replace('file://', 'https://example.org'),
+    beside('main.html').replace('file:', 'chrome-extension:'),
+    'https://example.org/main.html',
+    'about:blank',
+    'data:text/html,main.html',
+    '',
+  ]) {
+    assert.ok(!isOwnPage(url, HARD), url);
   }
 });
