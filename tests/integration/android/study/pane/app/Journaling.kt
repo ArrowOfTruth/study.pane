@@ -267,12 +267,12 @@ internal class Journaling(private val on: Inside) {
   /**
    * The journal's disk doesn't answer at all: the pen, another page, and opening a wksht go on.
    *
-   * Whatever waited for it would do so until it's let go on. How fast the screen is drawn, or a
-   * wksht is opened, isn't looked at, since that's up to the computer: only how long, and where,
-   * its thread waits.
+   * Whatever waited for it would do so until it's let go on. How long the screen is busy by the
+   * clock isn't looked at, since that's up to the computer: only how long its thread waits, or
+   * works, and where.
    */
   fun slowly() {
-    val standing = Standing()
+    val standing = Standing(OPENS)
     try {
       disk.stops()
       for (y in listOf(100f, 130f, 160f, 190f)) {
@@ -629,5 +629,11 @@ internal class Journaling(private val on: Inside) {
     /** As long without the pen, and what was written may come onto its page. */
     const val RESTS = 400L
     const val LONGEST = 20_000L
+
+    /**
+     * How long the screen's thread may run on the processor at once while a wksht opens, in ms. The
+     * library's own part took 119 here, and 663 on a tablet ten times slower than usual.
+     */
+    const val OPENS = 2000L
   }
 }

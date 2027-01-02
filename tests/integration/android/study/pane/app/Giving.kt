@@ -49,9 +49,11 @@ internal class Giving(private val on: Inside) {
    *
    * How fast the tablet is doesn't count. The screen's own thread is asked at that time, after all
    * that was due before. So what the app puts off for too long isn't done by then, and all it does
-   * on time is, however long the tablet takes to draw.
+   * on time is, however long the tablet takes to draw. Meanwhile the app may not have the screen's
+   * thread wait or work for long (Standing).
    */
   fun soon() {
+    val standing = Standing(WORKS)
     for (pen in PENS) {
       waits(isOn = true)
       draws(pen)
@@ -59,7 +61,6 @@ internal class Giving(private val on: Inside) {
       val at = SystemClock.uptimeMillis() + SOON
       val wet = Its(its.sheet).lazy<Wet>("wet")
       Handler(Looper.getMainLooper()).postAtTime({ made.complete(!wet.isLeft()) }, at)
-      val standing = Standing()
       standing.looks("$pen: the screen's thread is asked", made::isDone)
       check(made.get()) { "$pen: nothing was put on its page in $SOON ms. $standing" }
       val so = standing.looks("$pen: it's on its page") { !its.desk.isOnItsWay() }
@@ -70,6 +71,7 @@ internal class Giving(private val on: Inside) {
       SystemClock.sleep(LATER)
       arrives("$pen, handed over after that")
     }
+    on.tells("$standing")
     on.close(its.screen)
   }
 
@@ -276,6 +278,9 @@ internal class Giving(private val on: Inside) {
 
     /** By when it has to be put there, in ms: half a second, and some. */
     const val SOON = 950L
+
+    /** How long the screen's thread may run on the processor at once, in ms: 47 at most so far. */
+    const val WORKS = 500L
 
     /** How long that can take, in ms: a pencil's stroke is cut into shapes first. */
     const val SHORT = 500L
