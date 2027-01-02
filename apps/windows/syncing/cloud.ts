@@ -1145,18 +1145,7 @@ class Cloud {
     }
     if (!(await this.takes(p, was, had => this.keeps(p, had)))) return;
     this.came++;
-    // a folder with something in it stays
-    for (
-      let d = path.dirname(this.file(p));
-      d !== this.root && d.startsWith(this.root);
-      d = path.dirname(d)
-    ) {
-      try {
-        fs.rmdirSync(d);
-      } catch {
-        break;
-      }
-    }
+    noneLeft(path.dirname(this.file(p)), this.root);
   }
 
   /**
@@ -1215,17 +1204,16 @@ class Cloud {
   keepsTheirs(p: string, its: Buffer) {
     const to = this.olderPlace(p, SIDE);
     const had = this.kepts.get(p);
-    this.kepts.set(p, to);
-    if (had && fs.existsSync(had) && fs.readFileSync(had).equals(its)) {
-      const top = (f: string) => f.slice(0, -p.length - 1);
-      try {
-        fs.renameSync(top(had), top(to));
-        return;
-      } catch (e) {
-        if (!busy(e)) throw e; // it's open just now, so there's one more
-      }
-    }
     whole(to, its);
+    this.kepts.set(p, to);
+    if (!had || had === to) return;
+    try {
+      if (!fs.readFileSync(had).equals(its)) return;
+      fs.rmSync(had);
+      noneLeft(path.dirname(had), path.join(this.keep, 'older'));
+    } catch {
+      /* it's gone already, or open just now: then there's one more */
+    }
   }
   /**
    * A file here was replaced: it goes with the older copies. Not what's made
@@ -1470,6 +1458,16 @@ const missing = (at: string) =>
   new Trouble(`The courses' folder isn't there: ${at}. Nothing was changed.`);
 const stopped = () =>
   new Trouble('Syncing was stopped, and carries on the next time.', -1);
+/** Take away this folder and the ones above it, up to top, that have nothing in them. */
+function noneLeft(d: string, top: string) {
+  for (; d !== top && d.startsWith(top); d = path.dirname(d)) {
+    try {
+      fs.rmdirSync(d);
+    } catch {
+      break; // one with something in it stays
+    }
+  }
+}
 const busy = (e: unknown) => ['EBUSY', 'EPERM', 'EACCES'].includes(codeOf(e));
 const mb = (n: number) =>
   n < 1e6
