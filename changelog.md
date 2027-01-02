@@ -10,12 +10,18 @@ Reason: it corrects what could be lost: a held note could be lost; what you type
 
 ### Fixed
 
+- backup: Say how many folders the nightly copy couldn't read
 - android: Break a replaced wksht's long name after a dot
 - android: Keep OneDrive's whole over two versions of a wksht
 - page: Keep the word Days whole over what is still left
 - windows: Keep what a program writes in a file that the pane waits to replace
 - windows: See another program's second write within one tick of the clock
 - notes: A held note stays, whenever the page is opened or the clock is set
+- backup: Keep saying how many files the nightly copy misses while tonight's fails
+- backup: Say in Settings when there's no place for the nightly copy
+- windows: A link on a map opens only files in your courses' folder
+- windows: Open pages and concept maps also from a folder with a % in its name
+- windows: The main screen also works when the pane's folder has a ~, [, or ] in its name
 - notes: Keep an older text from coming back once the pane's own file can be read
 - Keep what you did last when another program holds the pane's own file at the start
 - android: Keep every word whole in Settings, where you pick a color, and over two versions of a wksht with larger text
