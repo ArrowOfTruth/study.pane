@@ -53,7 +53,7 @@ from device import (
     until,
 )
 from PIL import Image, ImageChops
-from taken import MORNING, WHOLE_TILES
+from taken import MORNING
 from where import EXE, sure
 
 PANE = Path(__file__).resolve().parents[2]
@@ -531,11 +531,10 @@ def look_now(ask: str = '') -> str:
     return ''
 
 
-def ask_page(*questions: list[Any], webview: bool = False) -> list[dict[str, Any]]:
+def ask_page(*questions: list[Any]) -> list[dict[str, Any]]:
     """Return what the app's pages answer themselves, over Chrome's debugging line.
 
-    Each question is what ask.the.page.ts takes: [method, params, event]. webview: it's asked
-    itself, and not its pages.
+    Each question is what ask.the.page.ts takes: [method, params, event].
     """
     p = subprocess.run(
         [
@@ -544,7 +543,6 @@ def ask_page(*questions: list[Any], webview: bool = False) -> list[dict[str, Any
             str(SDK / f'platform-tools/adb{EXE}'),
             tablet.device,
             sh(f'pidof {APP}').strip(),
-            *(['webview'] if webview else []),
         ],
         input=json.dumps(questions),
         capture_output=True,
@@ -575,22 +573,6 @@ def dump() -> str:
 
 
 memory.reads = dump
-
-
-def whole_tiles() -> None:
-    """Check once on each tablet that WebView took the option for compared pictures, and say so."""
-    if checked:
-        return
-    with contextlib.suppress(RuntimeError, ValueError, subprocess.TimeoutExpired):  # none runs now
-        for its in ask_page(['SystemInfo.getInfo'], webview=True):
-            options = str(its['answers'][0].get('commandLine', ''))
-            assert WHOLE_TILES in options.split(), f'WebView has only these options: {options}'
-            checked.append(WHOLE_TILES)
-            print(f'  WebView says it runs with {WHOLE_TILES}')
-
-
-checked: list[str] = []
-memory.checks = whole_tiles
 
 
 @timed('taps')

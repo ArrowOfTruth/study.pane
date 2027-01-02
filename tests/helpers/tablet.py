@@ -155,7 +155,7 @@ from pens import (  # noqa: E402 - found once the path above is set
 from phones import phone_book, phone_pen, phone_reads, phone_vid, phone_wksht  # noqa: E402 - found once the path above is set
 from reader import beside, book, follows, follows_book, guides, opens, reads, sections  # noqa: E402 - found once the path above is set
 from semester import semester  # noqa: E402 - found once the path above is set
-from taken import BAR, OPTIONS, WHERE, WHOLE_TILES, keep_screens, listed, same_day  # noqa: E402 - found once the path above is set
+from taken import BAR, keep_screens, listed, same_day  # noqa: E402 - found once the path above is set
 from two_places import (  # noqa: E402 - found once the path above is set
     two_places_at_once,
     two_places_beside,
@@ -1005,8 +1005,6 @@ def prepare() -> None:
         'settings put global window_animation_scale 0; '
         'settings put global transition_animation_scale 0'
     )
-    if os.environ.get(WHERE, ''):
-        sh(f"echo 'webview {WHOLE_TILES}' > {OPTIONS}; chmod 644 {OPTIONS}")
     rested()
 
 

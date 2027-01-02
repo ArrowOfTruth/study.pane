@@ -48,8 +48,6 @@ class Memory:
 
     # What Android reads on the screen. kit.py knows how
     reads: Callable[[], str] = staticmethod(lambda: '')
-    # Checks that WebView has the option for pictures that are compared. kit.py knows how
-    checks: Callable[[], None] = staticmethod(lambda: None)
 
     def __init__(self) -> None:
         """Start with nothing."""
@@ -437,7 +435,6 @@ def shot(name: str | None = None) -> Image.Image:
         if os.environ.get(WHERE, ''):
             # Android's own message over the app goes away after about 4 seconds
             until(lambda: ' text=' not in messages(), "Android's message going away", 15)
-            memory.checks()
         steady(i, screen_now).save(to)
         if os.environ.get(WHERE, ''):
             found[to] = places(memory.reads())

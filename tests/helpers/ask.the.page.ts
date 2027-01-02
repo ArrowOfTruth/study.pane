@@ -1,14 +1,13 @@
 // Asks the web pages of the app that run on a virtual tablet, over Chrome's own
 // debugging line, which Android opens there for every app.
 //
-//     node ask.the.page.ts <adb> <device> <process> [webview]
+//     node ask.the.page.ts <adb> <device> <process>
 //
 // It's given what to ask as JSON on its standard input: a list of [method,
 // params, event], as Chrome's protocol has them. With an event, the next one
 // waits until the page has told of it. It answers with a list too: of each
 // page, its address and what came of each question. A page that closes meanwhile
-// isn't in it, unless there was no other. With webview, WebView itself is asked,
-// and not its pages.
+// isn't in it, unless there was no other.
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {sure} from '../../apps/shared/rules/sure.ts';
@@ -20,15 +19,10 @@ interface Message {
   readonly result?: unknown;
   readonly error?: unknown;
 }
-/** What can be asked, and where. WebView itself has no address of its own. */
-interface Page {
-  readonly url?: string;
-  readonly webSocketDebuggerUrl: string;
-}
 type Question = readonly [method: string, params?: object, event?: string];
 
 const LONGEST = 20_000;
-const [adb, device, pid, whom] = process.argv.slice(2);
+const [adb, device, pid] = process.argv.slice(2);
 const run = (...what: string[]) =>
   execFileSync(sure(adb), ['-s', sure(device), ...what], {
     encoding: 'utf8',
@@ -86,12 +80,9 @@ try {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as they're described above
   const questions = JSON.parse(readFileSync(0, 'utf8')) as Question[];
   // oxlint-disable-next-line typescript/no-unsafe-assignment -- Chrome's answer, as its protocol has it
-  const its: Page | Page[] = await (
-    await fetch(
-      `http://127.0.0.1:${port}/json/${whom === 'webview' ? 'version' : 'list'}`,
-    )
+  const pages: Array<{url: string; webSocketDebuggerUrl: string}> = await (
+    await fetch(`http://127.0.0.1:${port}/json/list`)
   ).json();
-  const pages = Array.isArray(its) ? its : [its];
   const says = [];
   let without: Gone | null = null;
   for (const {url, webSocketDebuggerUrl} of pages) {

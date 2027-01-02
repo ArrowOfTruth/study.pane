@@ -165,13 +165,6 @@ ANYWHERE = re.compile(
     r'(?(saved)|(?:Free on this device: |Version \d|Place in the vid))[^"]*"[^>]*'
     r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
 )
-# Where Android's WebView looks for options as it starts, on a virtual device (Chromium's
-# android_webview/docs/commandline-flags.md). With this one it draws a part of a page that changed
-# as a whole, and not only the change over what was drawn there before. On GitHub, without a
-# graphics card, a strip of the old page sometimes stayed, 33 dots high: in one to fourteen of
-# about 260 pictures. Only where pictures are compared. A real device draws only the change
-OPTIONS = '/data/local/tmp/webview-command-line'
-WHOLE_TILES = '--disable-partial-raster'
 SAVED = 6  # times as wide as it's high
 found: dict[Path, list[tuple[int, int, int, int]]] = {}
 

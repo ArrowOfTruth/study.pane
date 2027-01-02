@@ -146,34 +146,3 @@ class Kit(Case):
         """Android gives it a place without a size."""
         with self.assertRaisesRegex(AssertionError, '"Hex" at rest above the keyboard'):
             self.typed_in(*['[789,817][928,858]'] * 2, GONE)
-
-
-class Options(Case):
-    """A made-up WebView that says which options it runs with."""
-
-    def run_with(self, *says: str | None) -> None:
-        """Have it asked as often as this. None: no WebView runs at that moment."""
-        answers = iter(says)
-
-        def ask(*_: object, **__: object) -> list[dict[str, Any]]:
-            its = next(answers)
-            if its is None:
-                raise RuntimeError
-            return [{'answers': [{'commandLine': its}]}]
-
-        self.instead(kit, ask_page=ask, checked=[])
-        for _ in says:
-            kit.whole_tiles()
-
-    def test_it_is_asked_until_it_answers_and_that_is_said_once(self) -> None:
-        """A wksht by itself has no page, and the next picture has one."""
-        its = f'webview {kit.WHOLE_TILES} --enable-viewport'
-        self.run_with(None, its, 'never asked')
-        self.assertEqual(
-            self.printed.getvalue(), f'  WebView says it runs with {kit.WHOLE_TILES}\n'
-        )
-
-    def test_without_the_option_no_picture_is_kept(self) -> None:
-        """Then a strip of an old page could be in it."""
-        with self.assertRaisesRegex(AssertionError, 'WebView has only these options: webview --x'):
-            self.run_with('webview --x')
