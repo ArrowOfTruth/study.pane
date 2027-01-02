@@ -8,7 +8,7 @@ import {sure} from '../../../apps/shared/rules/sure.ts';
 import type {WindowTest} from '../../helpers/window.kit.ts';
 
 export const run: WindowTest['run'] = async t => {
-  const {say, calm, until, byKind, js, D} = t;
+  const {say, calm, until, byKind, js, wait, D} = t;
   const m = sure(await until(() => byKind('main')[0]), 'the main screen');
   await until(async () => js(m, "!!document.querySelector('.row')"));
   await calm();
@@ -47,13 +47,20 @@ export const run: WindowTest['run'] = async t => {
   const text = fs.readFileSync(path.join(its, 'kite.101.notes.json'), 'utf8');
   say(text.includes('"ab"'), "the note is in the course's file", text);
   // the pane tries again by itself. However often, no window loads again for it
-  await calm();
   const told: string[] = [];
   const send = m.webContents.send.bind(m.webContents);
   m.webContents.send = (name: string, ...a: unknown[]) => {
     told.push(name);
     send(name, ...a);
   };
+  // the note's own file was just written, and the windows hear of that half a
+  // second later (fs.watch in main.ts)
+  let had = -1;
+  while (had < told.length) {
+    had = told.length;
+    await wait(1500);
+  }
+  told.length = 0;
   const {now: clock} = Date;
   const before = tries;
   for (let n = 1; n < 5; n++) {
