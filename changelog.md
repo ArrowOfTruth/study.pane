@@ -14,11 +14,17 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 
 ### Fixed
 
+- backup: Say how many folders the nightly copy couldn't read
 - syncing: Don't fetch a file again and again when OneDrive's list of files is late
 - windows: Keep what a program writes in a file that the pane waits to replace
 - windows: See another program's second write within one tick of the clock
 - syncing: Keep a copy for 30 days of what your progress or notes on this computer replace in OneDrive
 - notes: A held note stays, whenever the page is opened or the clock is set
+- backup: Keep saying how many files the nightly copy misses while tonight's fails
+- backup: Say in Settings when there's no place for the nightly copy
+- windows: A link on a map opens only files in your courses' folder
+- windows: Open pages and concept maps also from a folder with a % in its name
+- windows: The main screen also works when the pane's folder has a ~, [, or ] in its name
 - syncing: Never lose what you did on this computer when its file is gone from OneDrive
 - syncing: Don't ask which to keep of what you did on this computer itself
 - notes: Keep an older text from coming back once the pane's own file can be read
