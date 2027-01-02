@@ -15,6 +15,9 @@ Reason: it corrects what could be lost: words of a sentence could go from a note
 
 ### Fixed
 
+- android: Break a replaced wksht's long name after a dot
+- android: Keep OneDrive's whole over two versions of a wksht
+- page: Keep the word Days whole over what is still left
 - notes: A file that another program holds for good is tried again quietly
 - notes: Have a note's lines once when it couldn't be written for a while
 - notes: Show a note once after the pane ended while it was being saved
