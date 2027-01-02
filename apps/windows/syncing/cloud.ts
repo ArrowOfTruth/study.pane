@@ -116,6 +116,7 @@ interface About extends Partial<Rules> {
 // so
 const AT_ONCE = 4;
 const TRIES = 3;
+const SIDE = '.onedrive'; // of a copy of what was there
 const LONGEST = 60;
 // ms: how often every folder in OneDrive is read, changed or not
 const ALL = 6 * 3_600_000;
@@ -1005,9 +1006,10 @@ class Cloud {
    * Its own, and OneDrive has another one than the last that both had. An older
    * one that's back: this one goes up. What another computer with the same name
    * did, or this one before it was put back to an image: both are put together
-   * here first, with a copy of what was here, and the next time through that goes
-   * up. Null: nothing more for now. A save that's on its way to the same place is
-   * done once more (whole.ts), with what's there by then.
+   * here first, and the next time through that goes up. A copy stays of every
+   * version that goes, also of OneDrive's: nobody can tell for sure that it's an
+   * older one of its own. Null: nothing more for now. A save that's on its way
+   * to the same place is done once more (whole.ts), with what's there by then.
    */
   async meets(p: string, t: Item, weigh: Weigh): Promise<'up' | 'ask' | null> {
     const part = this.part();
@@ -1028,6 +1030,7 @@ class Cloud {
       const its = weigh(p, now, other);
       if (!its) return 'ask';
       if (its === 'here') {
+        whole(this.olderPlace(p, SIDE), other);
         this.met.set(p, new Quick().add(now).end());
         return 'up';
       }
@@ -1229,7 +1232,7 @@ class Cloud {
       );
       if ((await hash(part)) !== t.hash) throw new Changed();
       await settled(part);
-      const to = this.olderPlace(p, '.onedrive');
+      const to = this.olderPlace(p, SIDE);
       fs.mkdirSync(path.dirname(to), {recursive: true});
       put(part, to);
       if (!named(to)) throw new Changed(); // the next time through
@@ -1261,7 +1264,7 @@ class Cloud {
         look(
           path.join(top, d),
           dayOf(d),
-          d.endsWith('.onedrive') ? 'onedrive' : 'here',
+          d.endsWith(SIDE) ? 'onedrive' : 'here',
           [],
         );
       }

@@ -125,7 +125,10 @@ void test('a new one with next to nothing in it never goes over a full one in On
   assert.deepEqual(pc.did(), ['a', 'b', 'c']);
   assert.deepEqual(drive.did(MINE), ['a', 'b', 'c']);
   assert.deepEqual(
-    pc.cloud.copies().map(c => fs.readFileSync(c.file, 'utf8')),
+    pc.cloud
+      .copies()
+      .filter(c => c.from === 'here')
+      .map(c => fs.readFileSync(c.file, 'utf8')),
     [only],
     'a copy of what was here stays',
   );
@@ -268,6 +271,167 @@ void test('what is saved in between goes up with the rest, at any moment', async
   }
 });
 
+const NOTES = MINE.replace('.json', '.notes.json');
+const line = (x: string) => `<div>${x}</div>`;
+const min = (n: number) => 1.8e12 + n * 60_000;
+/** Two computers of one name, or a pane that's open on each, with no note yet. */
+async function pair(t: TestContext) {
+  const drive = new OneDrive(() => 0.9);
+  const [a, b] = [1, 2].map(() => new Computer(folder(t), ME, drive));
+  const [one, other] = [sure(a), sure(b)];
+  for (const c of [one, other]) await c.sync();
+  return {drive, a: one, b: other};
+}
+const copiesOf = (c: Computer, from: 'here' | 'onedrive') =>
+  c.cloud
+    .copies()
+    .filter(x => x.from === from && x.path === NOTES)
+    .map(x => fs.readFileSync(x.file, 'utf8'));
+
+/** Each text in the older copies of that note, and what each has now. */
+const everywhere = (...all: readonly Computer[]) =>
+  all
+    .flatMap(c => [
+      c.note()?.html ?? '',
+      ...copiesOf(c, 'here'),
+      ...copiesOf(c, 'onedrive'),
+    ])
+    .join('');
+
+void test('two of one name typed in the same note: both come to the same, and a text that gives way is in the older copies', async t => {
+  for (const saves of [1, 2, 5]) {
+    const {drive, a, b} = await pair(t);
+    await b.types(min(1), () => line('B'));
+    await b.sync();
+    const sent = drive.text(NOTES);
+    for (let n = 1; n <= saves; n++) {
+      await a.types(min(1 + n), html => html + line(`A${n}`));
+    }
+    const was = drive.ups;
+    for (const c of [a, b, a, b]) await c.sync();
+    assert.equal(a.note()?.html, b.note()?.html);
+    assert.equal(drive.ups - was, 1);
+    assert.deepEqual(copiesOf(a, 'onedrive'), [sent]);
+    for (const x of ['B', `A${saves}`]) {
+      assert.ok(everywhere(a).includes(line(x)), `${saves}: ${x}`);
+    }
+  }
+});
+
+void test('two of one name that take turns in a note: each goes on from the other, and nothing shows twice or comes back', async t => {
+  const {a, b} = await pair(t);
+  let want = '';
+  const turns = ['1', '2', '-1', '3', '4', '-3', '-2', '-4', '5'];
+  for (const [n, what] of turns.entries()) {
+    const c = n % 2 ? a : b;
+    const old = line(what.slice(1));
+    const change = (html: string) =>
+      what.startsWith('-') ? html.replace(old, '') : html + line(what);
+    want = change(want);
+    await c.types(min(n), change);
+    for (const x of [c, n % 2 ? b : a]) await x.sync();
+    for (const x of [a, b]) assert.equal(x.note()?.html, want, `turn ${n}`);
+  }
+});
+
+void test('put back to an image from before: it has the newest right away, and typed in first, nothing of either is gone', async t => {
+  for (const more of [0, 1, 2]) {
+    const {drive, pc} = await two(t);
+    await pc.types(min(1), () => line('0'));
+    await pc.sync();
+    const back = pc.image();
+    await pc.types(min(2), html => html + line('later'));
+    await pc.does('later');
+    await pc.sync();
+    back();
+    for (let n = 1; n <= more; n++) {
+      await pc.types(min(2 + n), html => html + line(`x${n}`));
+    }
+    assert.deepEqual((await pc.sync()).asks, []);
+    await pc.sync();
+    assert.ok(pc.did().includes('later'));
+    assert.equal(drive.text(NOTES), pc.text(NOTES));
+    const now = pc.note()?.html ?? '';
+    if (more) assert.ok(now.includes(line(`x${more}`)));
+    else assert.equal(now, line('0') + line('later'));
+    assert.ok(everywhere(pc).includes(line('later')), `typed ${more} times`);
+  }
+});
+
+void test('a note typed on that had not gone up yet goes up as it is, once, also after the pane was ended', async t => {
+  const {drive, pc} = await two(t);
+  await pc.types(min(1), () => line('four pha'));
+  await pc.sync();
+  for (const html of ['four phas', 'four phases']) {
+    await pc.types(min(2), () => line(html));
+    pc.starts();
+  }
+  assert.deepEqual(await pc.sync(), {came: 0, went: 1, asks: []});
+  assert.equal(pc.note()?.html, line('four phases'));
+  // it went up, and the pane was ended before it knew
+  const known = fs.readFileSync(pc.cloud.at);
+  await pc.types(min(3), () => line('four phases.'));
+  await pc.sync();
+  fs.writeFileSync(pc.cloud.at, known);
+  pc.starts();
+  await pc.types(min(4), () => line('four phases. Yes'));
+  assert.deepEqual((await pc.sync()).asks, []);
+  assert.equal(pc.note()?.html, line('four phases. Yes'));
+  assert.equal(drive.text(NOTES), pc.text(NOTES));
+});
+
+void test('older ones put back from the nightly copy stay, and go up', async t => {
+  const {drive, pc} = await two(t);
+  await pc.types(min(1), () => line('old'));
+  await pc.sync();
+  const files = [MINE, NOTES].map(p => [p, pc.text(p)] as const);
+  await pc.types(min(2), () => line('new'));
+  await pc.does('c');
+  await pc.sync();
+  for (const [p, text] of files) fs.writeFileSync(pc.at(p), text);
+  pc.starts();
+  for (let n = 0; n < 2; n++) await pc.sync();
+  for (const [p, text] of files) {
+    assert.equal(pc.text(p), text);
+    assert.equal(drive.text(p), text);
+  }
+});
+
+void test('an older note is back in OneDrive, whatever was typed since: it does not show here, and a copy of it stays', async t => {
+  for (const more of [0, 1, 2]) {
+    const {drive, pc} = await two(t);
+    await pc.types(min(1), () => line('gone') + line('x'));
+    await pc.sync();
+    const old = drive.text(NOTES);
+    await pc.types(min(2), () => line('x'));
+    await pc.sync();
+    drive.put(`${T}/${NOTES}`, Buffer.from(old), 1.8e12);
+    for (let n = 0; n < more; n++) {
+      await pc.types(min(3 + n), html => html + line(`${n}`));
+    }
+    const want = pc.note()?.html;
+    assert.deepEqual(await pc.sync(), {came: 0, went: 1, asks: []});
+    assert.equal(pc.note()?.html, want);
+    assert.equal(drive.text(NOTES), pc.text(NOTES));
+    assert.deepEqual(copiesOf(pc, 'onedrive'), [old]);
+  }
+});
+
+void test("a page that hasn't heard what was put together, and is typed on: nothing of either is gone", async t => {
+  const {a, b} = await pair(t);
+  await b.types(min(1), () => line('B'));
+  await b.sync();
+  await a.types(min(2), () => line('A'));
+  const open = sure(a.note());
+  for (const c of [a, b]) await c.sync();
+  await a.types(min(3), () => line('A more'), open);
+  for (const c of [a, b, a, b]) await c.sync();
+  for (const c of [a, b]) {
+    const html = c.note()?.html ?? '';
+    assert.ok(html.includes(line('A more')) && html.includes(line('B')));
+  }
+});
+
 void test("the connection is cut while its own file is fetched: it's tried again, and the rest goes on", async t => {
   for (const times of [1, Infinity]) {
     const {drive, pc, before, now} = await two(t);
@@ -300,6 +464,22 @@ void test("a second copy by OneDrive's own program in its folder isn't its own: 
   await pc.sync();
   assert.ok(!fs.existsSync(pc.at(copy)));
   assert.equal(drive.look(`${T}/${copy}`), null);
+});
+
+void test('what you do goes up without fetching anything, also each time you take something out', async t => {
+  const {drive, pc} = await two(t);
+  let n = 0;
+  const real = drive.download.bind(drive);
+  t.mock.method(drive, 'download', async (...a: Parameters<typeof real>) => {
+    n++;
+    return real(...a);
+  });
+  for (const [k, html] of [line('a') + line('b'), line('b'), ''].entries()) {
+    await pc.types(min(k), () => html);
+    await pc.does(`n${k}`);
+    assert.deepEqual(await pc.sync(), {came: 0, went: 2, asks: []});
+  }
+  assert.equal(n, 0);
 });
 
 void test('at random: several computers, whose files go in OneDrive, or are older ones again, and some are set up anew', async () => {
