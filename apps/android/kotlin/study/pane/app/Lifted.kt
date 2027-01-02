@@ -52,8 +52,8 @@ internal class Lifted(
   private var line: Line? = null
   private val early = mutableMapOf<Long, Told>()
 
-  /** Those that are marks along words: the library puts them there later, in this order. */
-  private val marks = ArrayDeque<Journal.Early>()
+  /** Those that are marks along words, by the pen's touch: the library puts them there later. */
+  private val marks = linkedMapOf<Long, Journal.Early>()
 
   /** Hears that the pen comes down. pen: the one it writes with, or nothing when it doesn't. */
   fun begin(event: MotionEvent, pen: Ink?) {
@@ -142,11 +142,20 @@ internal class Lifted(
 
   /** Hears that it's a mark along words. */
   fun isMark(down: Long) {
-    early.remove(down)?.run { marks.add(early) }
+    early.remove(down)?.let { marks[down] = it.early }
+  }
+
+  /**
+   * Hears that the library is done with that mark, and has put it there if it ever does.
+   *
+   * When it ends where there are no words, the library lets go of it without a word.
+   */
+  fun ended(down: Long) {
+    marks.remove(down)?.let(::dropped)
   }
 
   /** Gives what the journal has of the next mark along words. */
-  fun mark(): Journal.Early? = marks.removeFirstOrNull()
+  fun mark(): Journal.Early? = marks.keys.firstOrNull()?.let(marks::remove)
 
   /** Hears that the library couldn't put the next one there. */
   fun unmarked() {

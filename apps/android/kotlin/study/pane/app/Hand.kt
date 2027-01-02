@@ -357,8 +357,12 @@ internal class Hand(private val sheet: Sheet, private val desk: Desk) : View.OnT
     try {
       val isMark = sheet.isMark()
       // Before the library hears of it: it can put the mark on its page right there
-      if (isMark && event.actionMasked == MotionEvent.ACTION_UP) desk.lifted.isMark(event.downTime)
-      return ink.onTouch(view, within).also { sheet.hear(within, isMark) }
+      val isLast = isMark && event.actionMasked == MotionEvent.ACTION_UP
+      if (isLast) desk.lifted.isMark(event.downTime)
+      val isTaken = ink.onTouch(view, within)
+      if (isLast) sheet.afterMark { desk.lifted.ended(event.downTime) }
+      sheet.hear(within, isMark)
+      return isTaken
     } finally {
       if (within !== event) within.recycle()
     }

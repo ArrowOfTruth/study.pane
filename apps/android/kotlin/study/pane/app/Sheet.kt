@@ -223,6 +223,17 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     return all.drop(1).toList() // the first is there for as long as the view is
   }
 
+  /**
+   * Does this once the library is done with the mark along words that was just ended.
+   *
+   * It does all of it in one job, the newest. If that's cancelled, as when the screen goes, the
+   * mark may still have been to come, so then this isn't done.
+   */
+  fun afterMark(does: () -> Unit) {
+    val job = jobs().lastOrNull() ?: return does()
+    job.invokeOnCompletion { cause -> if (cause == null) main.post(does) }
+  }
+
   /** Gives the mark the pen is on. */
   private fun mark(lights: Any): Any? {
     val marker = History.find(Reflected.LIGHTS_HANDLER, of = lights) ?: return null
