@@ -143,16 +143,28 @@ const clock = new Int32Array(new SharedArrayBuffer(4));
  * Move one that's on the disk over the place it's meant for. A program can have
  * that open for a moment, such as one that looks for viruses, so it's tried a
  * few times. Then it throws: writing over it instead could leave half of it.
+ *   isStill: whether the one that's there is still the one to replace, asked
+ * before each try, since what had it open can have written in it. If it isn't,
+ * nothing is moved: false. null: nobody can read it just now to say so. Then it's
+ * waited for too, and the last try goes on without an answer.
  */
-function moved(from: string, to: string) {
+function moved(
+  from: string,
+  to: string,
+  isStill: () => boolean | null = () => true,
+) {
   for (let n = 1; ; n++) {
+    const its = isStill();
+    if (its === false) return false;
     try {
-      fs.renameSync(from, to);
-      return;
+      if (its ?? n === TRIES) {
+        fs.renameSync(from, to);
+        return true;
+      }
     } catch (e) {
       if (n === TRIES || !isBusy(e)) throw e;
-      Atomics.wait(clock, 0, 0, PAUSE);
     }
+    Atomics.wait(clock, 0, 0, PAUSE);
   }
 }
 /**
@@ -235,11 +247,12 @@ function look(f: string): Look {
     data: isNew ? within(f) : null,
   };
 }
-/** Whether it's still as it was at that look. */
+/** Whether it's still as it was at that look. null: that can't be read now. */
 function isSame(f: string, was: Look) {
   const now = look(f);
   if (now.its !== was.its) return false;
-  return !was.data || (now.data ?? within(f))?.equals(was.data) === true;
+  if (!was.data) return true;
+  return (now.data ?? within(f))?.equals(was.data) ?? null;
 }
 const AGAIN = 3; // times that another program may come in between
 
@@ -257,8 +270,8 @@ async function tried(to: string, line: Line, its: Turn) {
     await settled(part);
     if (its.isOver) return true;
     // and this is one: nothing gets between the look and the move
-    if (line.others !== others || !isSame(to, was)) return false;
-    moved(part, to);
+    if (line.others !== others) return false;
+    if (!moved(part, to, () => isSame(to, was))) return false;
   } finally {
     gone(part);
   }
