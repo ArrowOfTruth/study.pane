@@ -22,16 +22,47 @@ const KEPT: Record<string, unknown> = {
 };
 const NAMES = Object.keys(KEPT);
 const FILES = NAMES.map(f => path.join(OWN, f));
-// Windows' own way to open a file so that nobody else can: share 0
+/** How long the other program tries to have them all, in seconds. */
+const LONGEST = 30;
+// Windows' own way to open a file so that nobody else can: share 0. That only
+// works while nobody else has it open, and a file that was just written can be
+// open in a virus scanner. So each is tried until it's had.
+//   An administrator's program, as on GitHub, can read it all the same: Node opens
+// every file for a backup, which may do that. So its bytes are locked too, and
+// that holds for everyone
 const HOLD = `
-import ctypes, sys
-k = ctypes.windll.kernel32
+import ctypes, sys, time
+k = ctypes.WinDLL('kernel32', use_last_error=True)
 k.CreateFileW.restype = ctypes.c_void_p
-for f in sys.argv[1:]:
-    if k.CreateFileW(f, 0x80000000, 0, None, 3, 0, None) in (None, ctypes.c_void_p(-1).value):
-        sys.exit(1)
-sys.stdin.read()
+k.LockFileEx.argtypes = [ctypes.c_void_p, *[ctypes.c_uint32] * 4, ctypes.c_void_p]
+k.CloseHandle.argtypes = [ctypes.c_void_p]
+def has(f):
+    its = k.CreateFileW(f, 0x80000000, 0, None, 3, 0, None)
+    if its == ctypes.c_void_p(-1).value:
+        return False
+    # 3: for itself alone, and without waiting. From the first byte to the last
+    if k.LockFileEx(its, 3, 0, 0xFFFFFFFF, 0xFFFFFFFF, ctypes.create_string_buffer(32)):
+        return True
+    e = ctypes.get_last_error()
+    k.CloseHandle(its)
+    ctypes.set_last_error(e)
+    return False
+print('Python', sys.version.split()[0], flush=True)
+left, said, end = sys.argv[1:], set(), time.monotonic() + ${LONGEST}
+while left and time.monotonic() < end:
+    for f in list(left):
+        if has(f):
+            left.remove(f)
+        elif (f, e := ctypes.get_last_error()) not in said:
+            said.add((f, e))
+            print(f, ctypes.FormatError(e), e, flush=True)
+    time.sleep(0.02)
+print('left: ' + ', '.join(left) if left else 'it has them all', flush=True)
+if not left:
+    sys.stdin.read()
 `;
+/** What the other program prints, beside this test's log. */
+const PRINTED = path.join(path.dirname(OWN), 'other.program.txt');
 let program: cp.ChildProcess | null = null;
 
 const canRead = (f: string) => {
@@ -98,8 +129,14 @@ export const run: WindowTest['run'] = async t => {
     'after a while it is said of each, as what is not saved',
     wrong,
   );
-  sure(program?.stdin).end();
-  await until(() => FILES.every(f => canRead(f)));
+  // its end is waited for, since being read isn't all that it kept from them
+  const other = sure(program);
+  sure(other.stdin).end();
+  await until(() => other.exitCode !== null);
+  say(
+    FILES.every(f => canRead(f)),
+    'the other program lets them go',
+  );
   const over = await problems();
   say(!over.length, 'once they can be read, not anymore', over);
   Date.now = clock;
@@ -131,15 +168,23 @@ export const before: WindowTest['before'] = () => {
   for (const [f, its] of Object.entries(KEPT)) {
     fs.writeFileSync(path.join(OWN, f), JSON.stringify(its));
   }
+  const printed = fs.openSync(PRINTED, 'w');
   program = cp.spawn('python', ['-c', HOLD, ...FILES], {
-    stdio: ['pipe', 'ignore', 'ignore'],
+    stdio: ['pipe', printed, printed],
   });
+  fs.closeSync(printed);
   app.on('quit', () => {
     program?.kill();
   });
+  // nothing here looks at the files meanwhile: then they'd be open for a moment
   const clock = new Int32Array(new SharedArrayBuffer(4));
-  for (let n = 0; FILES.some(f => canRead(f)); n++) {
-    if (n > 200) throw new Error('the other program never had them');
+  const said = () => fs.readFileSync(PRINTED, 'utf8');
+  for (let n = 0; !said().includes('it has them all'); n++) {
+    if (!program.pid || said().includes('left: ') || n > LONGEST * 30) {
+      throw new Error(
+        `the other program never had them: ${program.pid ? said() || 'it printed nothing' : "it didn't start"}`,
+      );
+    }
     Atomics.wait(clock, 0, 0, 50);
   }
 };

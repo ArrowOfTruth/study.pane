@@ -225,7 +225,8 @@ internal class Between(private val on: Inside) {
     }
     on.wait("the newer one is asked for") { Sync.newer == null }
     on.main { rest.set(TOUCHED, SystemClock.uptimeMillis()) }
-    Its(screen).set("went", 0L)
+    // Not 0: the clock begins as the tablet starts, which can be less than two minutes ago
+    Its(screen).set("went", SystemClock.uptimeMillis() - 180_000)
     check(WkshtActivity.goes()) { "two minutes are over, and it still doesn't go" }
     WkshtActivity.went(Inside.WKSHT)
     check(!WkshtActivity.goes()) { "it goes though the pen is at work" }

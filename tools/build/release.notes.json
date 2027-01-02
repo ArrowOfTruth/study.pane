@@ -103,6 +103,34 @@
     "says": "Take the book along when you turn the worksheet right after opening it, and the other way around",
     "why": "in words for whoever studies with it"
   },
+  "4749a433379ba10d1fc4a5fbdb8da5d5b1a8fdbb": {
+    "says": "Don't ask which to keep of what you did on this computer itself",
+    "why": "plainer"
+  },
+  "a627dd7ff742c5aec0f530c4e6fefd75a23c0b06": {
+    "says": "Show what you did on both, when two computers have the same name",
+    "why": "plainer"
+  },
+  "8e513870053fe84f7533468ad4bf10eaf73c18ca": {
+    "says": null,
+    "why": "no released version had this fault: it came with 4749a43"
+  },
+  "1addd6683f9f360394b3b78fe06024d6a8d2accf": {
+    "says": null,
+    "why": "no released version had this fault: it came with a627dd7"
+  },
+  "58d728ba00988a4d62aa565dc40a68d7afdfd24a": {
+    "says": "Keep a copy for 30 days of what your progress or notes on this computer replace in OneDrive",
+    "why": "plainer"
+  },
+  "dc58ea93f53c8fe04d1be001835816791d117b56": {
+    "says": "Don't fetch a file again and again when OneDrive's list of files is late",
+    "why": "plainer"
+  },
+  "4aed4f54b6cc6a97035cef9747f3fe1b5548302d": {
+    "says": null,
+    "why": "no released version had this fault: it came with 58d728b"
+  },
   "3b357dfe3fdfd7996273e5cdd765ee2e3eb9dddc": {
     "says": "The main screen also works when the pane's folder has a ~, [, or ] in its name",
     "why": "in words for whoever studies with it"
@@ -122,5 +150,29 @@
   "d0f76fcf0b81ed259db486e3361bea363258b433": {
     "says": "Keep saying how many files the nightly copy misses while tonight's fails",
     "why": "in words for whoever studies with it"
+  },
+  "fe12da3a9afa8eb73250b51314edac71695499bb": {
+    "says": "Keep every word whole on the lists, the calendar, the flashcards, and the concept map with larger text",
+    "why": "plainer, and it was drawn first and approved later"
+  },
+  "c3060a9757c5214b8b34b778a85009c3ef20e99e": {
+    "says": "Keep every word whole in Settings, where you pick a color, and over two versions of a wksht with larger text",
+    "why": "plainer, and it was drawn first and approved later"
+  },
+  "c5e4070998d6685a54f688fd2e236e497932a78f": {
+    "says": null,
+    "why": "a step of what fe12da3 and c3060a9 say"
+  },
+  "2ad4070a90dc4c6782bc60fb5950f5156c0980c0": {
+    "says": null,
+    "why": "a step of what fe12da3 and c3060a9 say"
+  },
+  "8e122cc9e793b5da00167b7d80d1a120050142c4": {
+    "says": null,
+    "why": "a step of what fe12da3 and c3060a9 say"
+  },
+  "82ea25d798770da46fc3e8ba16f42c827bbf8640": {
+    "says": null,
+    "why": "a step of what fe12da3 and c3060a9 say"
   }
 }

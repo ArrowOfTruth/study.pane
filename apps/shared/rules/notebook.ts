@@ -38,7 +38,7 @@ export interface Note {
   readonly parts?: readonly Part[];
 }
 /** A text that a page put in a note: when it was typed, and what sum() gives. */
-export type Had = readonly [at: number, sum?: number | undefined];
+export type Had = readonly [at: number, sum?: number | null | undefined];
 /** The same, with the device it's from. */
 export interface Version extends Note {
   readonly device: string;
@@ -66,17 +66,25 @@ export interface NotesFile {
 /**
  * One note, as it's saved. last: the version this page put there before, or had
  * from there. sum: of its text, for two that were typed at the very same time.
+ * given: its page was given only what waited, since the file couldn't be read
+ * (progress.ts): these texts. note.saw then says what it had seen of the file.
  */
 export interface NotesChange {
   readonly key: string;
   readonly note: Note;
   readonly last?: number;
   readonly sum?: number | undefined;
+  readonly given?: readonly Had[];
 }
-/** What waits to be saved: only the newest version of each note. */
+/**
+ * What waits to be saved: only the newest version of each note. given: as in the
+ * change, for all that were typed on from there. Without it there's no fourth. A
+ * version of the pane before 2027.01.03 passes over it, and then a text that was
+ * typed over can come back, but none is lost.
+ */
 export type NotesWaiting = Record<
   string,
-  [note: Note, last: number, sum?: number]
+  [note: Note, last: number, sum?: number | null, given?: readonly Had[]]
 >;
 
 const blank = (course?: string): NotesFile => ({
@@ -242,23 +250,39 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
     typeof x['key'] === 'string' &&
     KEY.test(x['key']) &&
     fits(x['note']),
-  add: (waits, {key, note, last = 0, sum: its}, me = '') => {
+  add: (waits, {key, note, last = 0, sum: its, given = []}, me = '') => {
     const was = waits?.[key];
-    const first = (x: Note, [at, y]: Had): NotesWaiting[string] =>
-      isNumber(y) ? [x, at, y] : [x, at];
-    if (!was) return {...waits, [key]: first(note, [last, its])};
-    const d = put({notes: {[key]: was[0]}}, key, note, me, [[last, its]]);
+    const first = (
+      x: Note,
+      [at, y]: Had,
+      all: readonly Had[],
+    ): NotesWaiting[string] => {
+      if (all.length) return [x, at, y ?? null, all];
+      return isNumber(y) ? [x, at, y] : [x, at];
+    };
+    if (!was) return {...waits, [key]: first(note, [last, its], given)};
+    const d = put({notes: {[key]: was[0]}}, key, note, me, [
+      [last, its],
+      ...given,
+    ]);
     const all = d.notes[key] ?? note;
     // it took the place of what waited, which says nothing of what's in the
     // file: of that, it has only seen what the page had
     const {[me]: _, ...others} = all.saw;
     const mine = note.saw[me];
     const saw = mine === undefined ? others : {...others, [me]: mine};
-    return {...waits, [key]: first({...all, saw}, [was[1], was[2]])};
+    const before = was[3] ?? [];
+    const more = given.filter(
+      ([x, y]) => !before.some(([at, z]) => at === x && z === y),
+    );
+    return {
+      ...waits,
+      [key]: first({...all, saw}, [was[1], was[2]], [...before, ...more]),
+    };
   },
   join: (d, waits, me) => {
-    for (const [key, [note, ...had]] of Object.entries(waits)) {
-      put(d, key, note, me, [had]);
+    for (const [key, [note, last, its, given = []]] of Object.entries(waits)) {
+      put(d, key, note, me, [[last, its], ...given]);
     }
   },
   // With a later one of a note in the file, the ones before it were there too:
@@ -297,17 +321,21 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
       });
     return parts.map((w, n) => {
       const out: NotesWaiting = {};
-      for (const [key, [note, ...had]] of Object.entries(w)) {
+      for (const [key, [note, ...its]] of Object.entries(w)) {
+        const [last, sum1, given = []] = its;
+        const had: Had[] = [[last, sum1], ...given];
         const since = Math.max(note.at, first[key]?.at ?? 0) + 1;
         const left = pieces(note).filter(x => !isSeen(key, x));
         // one that was made empty takes nothing away that was typed since
         const there = d.notes[key];
-        const isOver =
+        const isEmpty =
           !!there &&
           empty(note.html) &&
-          pieces(there).some(x => x.at !== had[0] && !empty(x.html));
-        if (!left.length || isOver || isOld(key, n)) continue;
-        const its = left.map(x => ({...x, since}));
+          pieces(there).some(
+            x => !had.some(([at]) => at === x.at) && !empty(x.html),
+          );
+        if (!left.length || isEmpty || isOld(key, n)) continue;
+        const late = left.map(x => ({...x, since}));
         // what it can't have seen stays, also when its clock was ahead
         const stay = first[key] ? pieces(first[key]) : [];
         const until = stay
@@ -319,8 +347,8 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
           ...note.saw,
           [me]: Math.min(note.saw[me] ?? 0, ...until),
         };
-        out[key] = [noteOf(its, since, saw), ...had];
-        put(d, key, out[key][0], '', [had]);
+        out[key] = [noteOf(late, since, saw), ...its];
+        put(d, key, out[key][0], '', had);
       }
       return out;
     });
@@ -336,6 +364,50 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
           was.find(y => y.at === x.at && y.html === x.html)?.since ?? x.since,
       }));
       d.notes[key] = noteOf(all, note.at, note.saw);
+    }
+  },
+  part: (d, waits, me, others) =>
+    Object.fromEntries(
+      Object.entries(d.notes).map(([key, note]) => [
+        key,
+        [
+          {
+            at: note.at,
+            saw: Math.max(
+              0,
+              ...waits.map(w => w[key]?.[0].saw[me] ?? 0),
+              // what it was typed on from there is in its text
+              ...others.map(x => x.notes[key]?.saw[me] ?? 0),
+            ),
+            its: pieces(note).map(x => [x.at, sum(x.html)] as const),
+          },
+        ],
+      ]),
+    ),
+  low: (change, part, me) => {
+    const {key, note} = change;
+    const all = (part[key] ?? []).filter(x => x.at === note.saw[me]);
+    if (!all.length) return change;
+    // what something else took the place of meanwhile is gone for this page too
+    const saw = {...note.saw, [me]: Math.max(...all.map(x => x.saw))};
+    // another page can have got a part with the very same time: only what both had
+    const given = (all[0]?.its ?? []).filter(([at, y]) =>
+      all.every(x => x.its.some(([a, z]) => a === at && z === y)),
+    );
+    return {...change, note: {...note, saw}, given};
+  },
+  apart: (d, part) => {
+    for (const [key, its] of Object.entries(part)) {
+      const note = d.notes[key];
+      const all = note ? pieces(note) : [];
+      const isPartly = its.some(
+        ({at, its: given}) =>
+          at === note?.at &&
+          !all.every(x =>
+            given.some(([a, y]) => a === x.at && y === sum(x.html)),
+          ),
+      );
+      if (note && isPartly) d.notes[key] = noteOf(all, note.at + 1, note.saw);
     }
   },
   given: (late, {key, note}, me) => {

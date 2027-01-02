@@ -569,6 +569,8 @@ void test('one file that OneDrive goes quiet on: the rest comes, what is written
     }
     assert.ok(names().includes('z.md'), 'they never keep the others away');
     s.hush.clear();
+    // nothing is quiet on purpose anymore, and a busy computer can take a second
+    Object.assign(drive, {wait: 30_000});
     assert.equal((await c.run()).came, 10);
     assert.equal(names().length, 31);
   }

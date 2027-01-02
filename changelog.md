@@ -6,21 +6,37 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: it corrects what could be lost: a held note could be lost; what you typed or answered last could be lost.
+Reason: it corrects what could be lost: what you did on a computer could go from every device when its file was gone from OneDrive; a held note could be lost; what you typed or answered last could be lost.
+
+### Added
+
+- syncing: Show what you did on both, when two computers have the same name
 
 ### Fixed
 
+- android: Put the keyboard away when a color's code is typed and taken
+- android: Keep the keyboard away after you left a split screen while typing
+- windows: Keep a typed note's text that its page couldn't be shown
 - backup: Say how many folders the nightly copy couldn't read
+- android: Break a replaced wksht's long name after a dot
+- android: Keep OneDrive's whole over two versions of a wksht
+- page: Keep the word Days whole over what is still left
+- syncing: Don't fetch a file again and again when OneDrive's list of files is late
 - windows: Keep what a program writes in a file that the pane waits to replace
 - windows: See another program's second write within one tick of the clock
+- syncing: Keep a copy for 30 days of what your progress or notes on this computer replace in OneDrive
 - notes: A held note stays, whenever the page is opened or the clock is set
 - backup: Keep saying how many files the nightly copy misses while tonight's fails
 - backup: Say in Settings when there's no place for the nightly copy
 - windows: A link on a map opens only files in your courses' folder
 - windows: Open pages and concept maps also from a folder with a % in its name
 - windows: The main screen also works when the pane's folder has a ~, [, or ] in its name
+- syncing: Never lose what you did on this computer when its file is gone from OneDrive
+- syncing: Don't ask which to keep of what you did on this computer itself
 - notes: Keep an older text from coming back once the pane's own file can be read
 - Keep what you did last when another program holds the pane's own file at the start
+- android: Keep every word whole in Settings, where you pick a color, and over two versions of a wksht with larger text
+- page: Keep every word whole on the lists, the calendar, the flashcards, and the concept map with larger text
 
 ## [2027.01.02.0833] - 2027-01-02
 
