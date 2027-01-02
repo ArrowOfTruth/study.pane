@@ -113,6 +113,7 @@ from drive import (  # noqa: E402 - found once the path above is set
     updates,
 )
 from evening import evening  # noqa: E402 - found once the path above is set
+from goes_too import goes_too  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, tap, whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
@@ -380,6 +381,76 @@ def is_free(port: int) -> bool:
     return True
 
 
+def left_on(port: int) -> list[int]:
+    """Return the numbers of the processes of a virtual tablet on this port that a run started.
+
+    By all of it: the emulator's own program in this SDK, and the disk and port that boot gives.
+    Only on Windows, where a run is on a computer that stays.
+    """
+    if sys.platform != 'win32':
+        return []
+    asks = (
+        'Get-CimInstance Win32_Process -Filter '
+        "\"Name='emulator.exe' or Name like 'qemu-system-%'\""
+        " | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $_.ExecutablePath, $_.CommandLine }"
+    )
+    said = subprocess.run(
+        ['powershell', '-NoProfile', '-NonInteractive', '-Command', asks],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        check=False,
+    ).stdout
+    its: list[int] = []
+    ours = os.path.normcase(SDK / 'emulator') + os.sep
+    for line in said.splitlines():
+        number, _, rest = line.partition('|')
+        program, _, started_as = rest.partition('|')
+        is_it = f' -avd pane.{port} -port {port} ' in f'{started_as} '
+        if is_it and os.path.normcase(program).startswith(ours):
+            its.append(int(number))
+    return its
+
+
+def stop_left(port: int) -> bool:
+    """Stop a virtual tablet whose run was stopped from outside, and say whether there was one.
+
+    Only for who has the port's lock: then no run uses it. goes_too ends it with its run, so this
+    is for one that an older copy of the code started.
+    """
+    its = left_on(port)
+    for one_ in its:  # not with what they started: another run's tablets can need that
+        subprocess.run(['taskkill', '/F', '/PID', str(one_)], capture_output=True, check=False)
+    if its:
+        print(f'Stopped a virtual tablet on port {port} that its run had left behind', flush=True)
+        end_by = time.time() + 15
+        while left_on(port) and time.time() < end_by:
+            time.sleep(0.5)
+    return bool(its)
+
+
+def ends_with_run(its: int, port: int) -> None:
+    """Have a virtual tablet end with this run, also when that is stopped from outside.
+
+    It's two programs: the emulator, and the tablet itself, which that one starts a moment later.
+    """
+    if sys.platform != 'win32':
+        return
+    try:
+        goes_too(its)
+        end_by = time.time() + 20
+        while not (more := [n for n in left_on(port) if n != its]) and time.time() < end_by:
+            time.sleep(0.2)
+        for one_ in more:
+            goes_too(one_)
+        wrong = '' if more else 'the tablet itself did not start in 20 s'
+    except OSError as e:
+        wrong = str(e)
+    if wrong:
+        print(f'This virtual tablet goes on if its run is stopped from outside: {wrong}')
+
+
 def take_port() -> int:
     """Return a port that's this run's alone, also when others start at the same moment.
 
@@ -393,7 +464,8 @@ def take_port() -> int:
         if port in HELD:
             continue
         f = (locks / str(port)).open('ab')
-        if lock(f) and is_free(port):
+        # nobody else can have it now, so what still runs there is no run's anymore
+        if lock(f) and (is_free(port) or (stop_left(port) and is_free(port))):
             HELD[port] = f
             return port
         f.close()
@@ -442,7 +514,7 @@ tag.id = google_apis
         'ANDROID_SDK_ROOT': str(SDK),
     }
     tablet.device = f'emulator-{port}'
-    return subprocess.Popen(
+    its = subprocess.Popen(
         [
             str(SDK / f'emulator/emulator{EXE}'),
             '-avd',
@@ -461,6 +533,8 @@ tag.id = google_apis
         stdout=(tablet.out / f'emulator.{port}.log').open('w'),
         stderr=subprocess.STDOUT,
     )
+    ends_with_run(its.pid, port)
+    return its
 
 
 def started(running: subprocess.Popen[bytes], port: int) -> None:
@@ -497,6 +571,9 @@ def end(running: subprocess.Popen[bytes], port: int) -> None:
         )
         with contextlib.suppress(subprocess.TimeoutExpired):
             running.wait(30)
+    end_by = time.time() + 15
+    while left_on(port) and time.time() < end_by:  # the tablet itself takes longer than that
+        time.sleep(0.5)
     home = SDK / 'pane.avd'
     shutil.rmtree(home / f'pane.{port}.avd', ignore_errors=True)
     (home / f'pane.{port}.ini').unlink(missing_ok=True)

@@ -3,12 +3,13 @@
 import socket
 import subprocess
 import sys
+import unittest
 from pathlib import Path
 from typing import override
 from unittest import mock
 
 import tablet
-from standins import PANE, Case
+from standins import PANE, Case, Programs
 
 # A run of one test, up to where its virtual tablet would start: the emulator is made up
 RUN = """
@@ -22,6 +23,8 @@ tablet.TIMES = tablet.tablet.out = Path(sys.argv[3])
 tablet.TIMES = tablet.TIMES / 'times.json'
 tablet.args = SimpleNamespace(slow=False)
 tablet.adb = lambda *_, **__: b''
+tablet.ends_with_run = lambda *_: None
+tablet.left_on = lambda _: []
 tablet.subprocess = SimpleNamespace(
     Popen=lambda *_, **__: SimpleNamespace(wait=lambda _: 0, pid=0), STDOUT=0,
     TimeoutExpired=TimeoutError,
@@ -120,6 +123,71 @@ class Port(Case):
             sorted(f.name for f in (self.folder / 'pane.avd').iterdir()),
             ['pane.5580.avd', 'pane.5582.avd'],
         )
+
+    def runs_on(self, port: int, ours: bool = True) -> list[int]:
+        """Have a virtual tablet run on this port. Return the ones that were stopped."""
+        its, stopped = {41: ours, 42: ours}, list[int]()
+        where = self.folder / 'emulator' if ours else self.folder / 'another.sdk'
+        args_ = f'-avd pane.{port} -port {port} -no-window'
+
+        def program(words: list[str]) -> str:
+            if words[0] == 'taskkill':
+                stopped.append(int(words[-1]))
+                its.pop(stopped[-1])
+                return ''
+            return ''.join(f'{n}|{where / "emulator.exe"}|emulator.exe {args_}\n' for n in its)
+
+        self.instead(tablet.subprocess, run=Programs(program).run)
+        answers = mock.MagicMock()
+
+        def connects(at: tuple[str, int], _: float) -> object:
+            return answers if at[1] == port and its else self.refused()
+
+        self.instead(socket, create_connection=connects)
+        return stopped
+
+    @unittest.skipUnless(sys.platform == 'win32', 'only there a run is on a computer that stays')
+    def test_one_that_outlived_its_run_is_stopped(self) -> None:
+        """Both its programs, since no run has that port's lock."""
+        stopped = self.runs_on(5580)
+        self.assertEqual(tablet.take_port(), 5580)
+        self.assertEqual(stopped, [41, 42])
+
+    @unittest.skipUnless(sys.platform == 'win32', 'only Windows has a job for it')
+    def test_both_its_programs_end_with_the_run(self) -> None:
+        """The emulator, and the tablet that it starts a moment later."""
+        there, given = iter([[7], [7], [7, 8]]), list[int]()
+        self.instead(tablet, left_on=lambda _: next(there), goes_too=given.append)
+        self.instead(tablet.time, sleep=lambda _: None)
+        tablet.ends_with_run(7, 5580)
+        self.assertEqual(given, [7, 8])
+        self.assertEqual(self.printed.getvalue(), '')
+
+    @unittest.skipUnless(sys.platform == 'win32', 'only Windows has a job for it')
+    def test_one_that_can_not_end_with_the_run_is_said(self) -> None:
+        """The run goes on all the same: its own end still stops it."""
+        self.instead(tablet, goes_too=mock.Mock(side_effect=OSError('refused')))
+        tablet.ends_with_run(7, 5580)
+        self.assertIn('if its run is stopped from outside: refused', self.printed.getvalue())
+
+    def test_another_runs_is_never_stopped(self) -> None:
+        """A run that goes on has the lock of its port."""
+        stopped = self.runs_on(5580)
+        locks = self.folder / 'pane.ports'
+        locks.mkdir()
+        with (locks / '5580').open('ab') as f:
+            self.assertTrue(tablet.lock(f))
+            self.assertEqual(tablet.take_port(), 5582)
+        self.assertEqual(stopped, [])
+
+    def test_another_programs_is_never_stopped(self) -> None:
+        """One that isn't from this SDK, or that has another disk or port."""
+        stopped = self.runs_on(5580, ours=False)
+        self.assertEqual(tablet.take_port(), 5582)
+        self.runs_on(5580)
+        self.assertEqual(tablet.left_on(558), [])
+        self.assertEqual(tablet.left_on(5582), [])
+        self.assertEqual(stopped, [])
 
     @staticmethod
     def refused() -> None:
