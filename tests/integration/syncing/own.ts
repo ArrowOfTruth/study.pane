@@ -4,7 +4,7 @@
 // OneDrive in memory. computer/own.ts does it at random.
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
+import {readOwn, sure, wordsOf} from '../../../apps/shared/rules/sure.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 import {
   AT,
@@ -480,6 +480,33 @@ void test('what you do goes up without fetching anything, also each time you tak
     assert.deepEqual(await pc.sync(), {came: 0, went: 2, asks: []});
   }
   assert.equal(n, 0);
+});
+
+void test("OneDrive's list is late, once or several times in a row, and still has the version before: its own file goes on syncing", async t => {
+  for (const late of [1, 2, 9]) {
+    for (const more of [false, true]) {
+      const {drive, pc} = await two(t);
+      await pc.types(min(1), () => line('1'));
+      await pc.sync();
+      await pc.types(min(2), () => line('1 2'));
+      await pc.sync(); // it went up, and was heard of
+      if (more) await pc.types(min(3), () => line('1 2 3'));
+      drive.late = late;
+      for (let n = 0; drive.late; n++) {
+        assert.ok(n < 9, 'it reads the list again');
+        try {
+          assert.deepEqual((await pc.sync()).asks, []);
+        } catch (e) {
+          assert.match(wordsOf(e), /kept changing meanwhile/);
+        }
+      }
+      await pc.sync();
+      const want = line(more ? '1 2 3' : '1 2');
+      assert.equal(pc.note()?.html, want, `${late} times`);
+      assert.equal(drive.text(NOTES), pc.text(NOTES));
+      assert.deepEqual(await pc.sync(), {came: 0, went: 0, asks: []});
+    }
+  }
 });
 
 void test('at random: several computers, whose files go in OneDrive, or are older ones again, and some are set up anew', async () => {

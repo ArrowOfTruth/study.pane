@@ -914,6 +914,8 @@ class Cloud {
         fs.statSync(part).size === now.size &&
         (await hash(part)) === now.hash
       ) {
+        // the list was late, or it changed meanwhile: else it counts for hours
+        if (now.hash !== t.hash) this.reread(p);
         return now;
       }
       why = 'came through damaged';

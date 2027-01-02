@@ -326,6 +326,8 @@ interface Stored {
   data?: Buffer;
   v?: number;
   time?: number;
+  /** The version before, until a list had this one. */
+  was?: Stored;
 }
 /** What the tests ask of it: what a drive does, and what puts files in it. */
 interface Memory extends Pick<

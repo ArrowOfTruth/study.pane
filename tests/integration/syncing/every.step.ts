@@ -144,6 +144,15 @@ const STATES: readonly State[] = [
     here: {[A]: LARGE},
   },
   {
+    name: "a file was changed here and went up, and OneDrive's list is late",
+    does: async its => {
+      its.here(A, 'a mine', 2);
+      await its.starts().run();
+      its.one.fake.late = 1;
+    },
+    here: {[A]: 'a mine'},
+  },
+  {
     name: 'a file was changed there',
     does: its => its.there(A, 'a theirs', 2),
     here: {[A]: 'a theirs'},

@@ -149,9 +149,12 @@ class Computer {
       this.starts();
     };
   }
-  /** isFilling: and the folder isn't full yet after it. */
-  async sync({isFilling = false} = {}) {
-    const {came, went, asks, waits} = await this.cloud.run();
+  /**
+   * isFilling: and the folder isn't full yet after it. isAll: every folder there
+   * is read again, as it is every few hours.
+   */
+  async sync({isFilling = false, isAll = false} = {}) {
+    const {came, went, asks, waits} = await this.cloud.run(isAll);
     if (!this.progress && !waits.length && !isFilling) this.starts();
     return {came, went, asks: Object.keys(asks)};
   }
@@ -256,9 +259,9 @@ async function round(
   let now = 1.8e12;
   const going: Array<Promise<void>> = [];
   /** Whether it went well, with nothing in its way at the end. */
-  const sync = async (c: Computer, i: number) => {
+  const sync = async (c: Computer, i: number, isAll = false) => {
     try {
-      const r = await c.sync();
+      const r = await c.sync({isAll});
       story.push(`${i} syncs: ${r.came} came, ${r.went} went`);
       for (const p of r.asks) {
         if (c.cloud.its(p)) throw new Error(`it asks about its own ${p}`);
@@ -286,6 +289,7 @@ async function round(
         await types(i);
       } else if (what < 0.8) {
         drive.trouble = rnd() < 0.3 ? 0.08 : 0;
+        drive.late = rnd() < 0.15 ? 1 + Math.floor(rnd() * 3) : 0;
         const other = Math.floor(rnd() * all.length);
         drive.between =
           rnd() < 0.3
@@ -312,7 +316,9 @@ async function round(
           back();
           canGive = true;
           story.push(`${i} is put back to before that`);
-          // only OneDrive has the rest now, as after it's set up again
+          // only OneDrive has the rest now, as after it's set up again. So it
+          // has to see that before someone takes it away there
+          drive.late = 0;
           for (let k = Math.floor(rnd() * 3); k > 0; k--) await types(i);
           while (!(await sync(c, i)));
         } else {
@@ -322,19 +328,22 @@ async function round(
         // only OneDrive has it now: what's taken away there just then is gone
         keepsCopies(c);
         c.wipe();
+        drive.late = 0;
         while (!c.progress) await sync(c, i);
         story.push(`${i} is set up again`);
       }
     }
     story.push('at the end');
-    // everyone syncs until nothing is left to do
+    // everyone syncs until nothing is left to do. What another one did, and a
+    // late list hid, comes once every folder is read again
+    drive.late = 0;
     let ups = 0;
     for (let turn = 0; ; turn++) {
       const before = drive.ups;
       let isCalm = true;
       for (const [i, c] of all.entries()) {
         const had = drive.ups;
-        if (!(await sync(c, i)) || c.cloud.came || drive.ups > had) {
+        if (!(await sync(c, i, !turn)) || c.cloud.came || drive.ups > had) {
           isCalm = false;
         }
       }

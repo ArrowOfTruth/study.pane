@@ -39,6 +39,11 @@ class Fake implements Memory {
   trouble: number;
   /** What someone else does while a question is on its way. */
   between: (() => void) | null;
+  /**
+   * How many more times a folder's list is late: it still has the version before
+   * of a file, also of one that this computer itself put there.
+   */
+  late: number;
 
   constructor(rnd: () => number) {
     this.items = new Map<string, Stored>([
@@ -50,6 +55,7 @@ class Fake implements Memory {
     this.rnd = rnd;
     this.trouble = 0;
     this.between = null;
+    this.late = 0;
   }
   // oxlint-disable-next-line typescript/require-await -- what it throws has to reach the caller as a refused promise
   async turn(may = true) {
@@ -62,6 +68,17 @@ class Fake implements Memory {
   }
   kids(id: string) {
     return [...this.items.values()].filter(x => x.up === id);
+  }
+  /** The files and folders in one, as OneDrive lists them. */
+  listed(id: string) {
+    const all = this.kids(id);
+    const isLate = this.late > 0 && all.some(x => x.was);
+    if (isLate) this.late--;
+    return all.map(x => {
+      if (isLate) return x.was ?? x;
+      delete x.was;
+      return x;
+    });
   }
   look(p: string) {
     let at = 'R';
@@ -107,6 +124,10 @@ class Fake implements Memory {
     if (!x) {
       x = {id: `i${++this.n}`, up, name};
       this.items.set(x.id, x);
+    }
+    if (x.data) {
+      const {was: _, ...before} = x;
+      x.was = before;
     }
     x.data = data;
     x.v = ++this.n;
@@ -179,7 +200,7 @@ class Fake implements Memory {
   async list(id: string) {
     await this.turn();
     if (!this.items.has(id)) throw new Missing();
-    return this.kids(id).map(x => this.give(x));
+    return this.listed(id).map(x => this.give(x));
   }
   async download(id: string, to: string) {
     await this.turn();
@@ -217,6 +238,7 @@ class Fake implements Memory {
     x.up = this.dir(p.slice(0, cut));
     x.name = p.slice(cut + 1);
     x.v = ++this.n;
+    delete x.was;
     this.log.push(x.id);
     return this.give(x);
   }
@@ -361,6 +383,7 @@ async function round(seed: number) {
       }
       open = rnd() < 0.2 ? pick(names) : null;
       drive.trouble = rnd() < 0.3 ? 0.08 : 0;
+      drive.late = rnd() < 0.15 ? 1 + Math.floor(rnd() * 3) : 0;
       drive.between = rnd() < 0.4 ? act : null;
       if (rnd() < 0.15) cloud = make();
       if (rnd() < 0.5) answer();
@@ -371,13 +394,14 @@ async function round(seed: number) {
       }
     }
     open = null;
+    drive.late = 0;
     drive.trouble = 0;
     drive.between = null;
     for (let i = 0; ; i++) {
       answer();
       let bad: Trouble | null = null;
       try {
-        const r = await cloud.run();
+        const r = await cloud.run(!i); // what a late list hid comes now
         if (!Object.keys(r.asks).length && !r.waits.length) break;
       } catch (e) {
         if (!(e instanceof Trouble)) throw e;
