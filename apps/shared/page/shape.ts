@@ -37,6 +37,10 @@ export const shape = {
     // the size of text that's set on a tablet or phone: 15 is as it comes
     const size = getComputedStyle(document.body).fontSize.replace('px', '');
     document.body.dataset['text'] = Number(size) > 15 ? 'large' : 'normal';
+    // how many times as large as usual, for what has to grow with it
+    const larger = Number(size) / 15;
+    document.body.style.setProperty('--larger', String(larger));
+    document.body.style.setProperty('--much', larger < 1.5 ? '0' : '1');
     if (other) this.onchange();
   },
 };

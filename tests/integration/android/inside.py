@@ -12,7 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from types import FunctionType
 
-from device import APP, FILM, KEY, ROOT, SAID, Frozen, adb, push, timed, until
+from device import APP, FILM, KEY, PHONE, ROOT, SAID, Frozen, adb, push, size, timed, until
 from kit import kept, movie, sh
 
 LINES = [
@@ -96,9 +96,21 @@ def begun() -> None:
     """Have the app open once: it needs nothing more."""
 
 
+def on_a_phone() -> None:
+    """Have a phone's screen."""
+    size(*PHONE)
+
+
+def as_it_was() -> None:
+    """Have the tablet's own screen again, with its text as it comes."""
+    sh('settings put system font_scale 1.0')
+    size()
+
+
 INSIDE = [
     *(test(name, film) for name in ('alone', 'film', 'docked', 'docked_vid', 'turned', 'quiet')),
     test('called', called, over),
+    test('larger', on_a_phone, as_it_was),
     *(
         test(name, begun)
         for name in ('choosing', 'asking', 'panel', 'reading', 'sharing', 'writing')

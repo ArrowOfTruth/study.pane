@@ -312,7 +312,7 @@ internal class Bar(activity: Activity, favorites: View, home: View, val place: T
     val all = Look.column(activity)
     all.setPadding(px(4), px(4), px(4), px(4))
     all.minimumWidth = px(190)
-    for (item in out) all.addView(line(item, dialog), LayoutParams(MATCH, px(HIGH)))
+    for (item in out) all.addView(line(item, dialog), LayoutParams(MATCH, WRAP))
     val scroll = ScrollView(activity) // a phone on its side is lower than the list
     scroll.overScrollMode = OVER_SCROLL_NEVER
     scroll.addView(all)
@@ -345,7 +345,8 @@ internal class Bar(activity: Activity, favorites: View, home: View, val place: T
         item.does.run()
       }
     line.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-    line.setPadding(px(14), 0, px(18), 0)
+    line.setPadding(px(14), px(6), px(18), px(6))
+    line.minHeight = px(HIGH) // and more where larger text needs two lines
     if (item.isOn()) Look.press(line, true, item.color) else line.background = null
     return line
   }

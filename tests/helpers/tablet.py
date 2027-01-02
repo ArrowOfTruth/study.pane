@@ -115,6 +115,7 @@ from drive import (  # noqa: E402 - found once the path above is set
 from evening import evening  # noqa: E402 - found once the path above is set
 from inside import INSIDE  # noqa: E402 - found once the path above is set
 from kit import eyes, fresh, tap, whole  # noqa: E402 - found once the path above is set
+from large import words_as_usual, words_whole  # noqa: E402 - found once the path above is set
 from lists import (  # noqa: E402 - found once the path above is set
     front,
     hurried,
@@ -285,6 +286,8 @@ TESTS: list[FunctionType] = [
     compare_late,
     exam_drawn,
     phone_large,
+    words_whole,
+    words_as_usual,
     phone_notices,
     phone_pen,
     phone_wksht,
