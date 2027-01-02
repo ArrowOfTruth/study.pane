@@ -1,7 +1,7 @@
-// Which files only this computer writes (apps/windows/progress.ts, isOwn): what
+// Which files only this computer writes (apps/windows/syncing/own.ts, isOwn): what
 // Progress really writes, by the name that it gives the computer's folder.
 import test from 'node:test';
-import {isOwn} from '../../../apps/windows/progress.ts';
+import {isOwn} from '../../../apps/windows/syncing/own.ts';
 import {C, Progress, assert, folder, fs, path} from '../../helpers/unit.kit.ts';
 
 const AT = 'study.pane/cloud.sync/progress';
@@ -21,7 +21,7 @@ void test('each file the pane writes is its own, whatever the computer is called
     void p.kept.notes.keep(C, {key: 'lec/2027-02-02', note: NOTE});
     void p.kept.colors.keep('all', {list: 'courses', is: null, at: 1});
     assert.deepEqual(p.saveNow(), []);
-    const its = isOwn(name);
+    const its = isOwn(name, c => c === 'bio-101');
     const wrote = fs
       .readdirSync(d, {recursive: true, encoding: 'utf8'})
       .map(f => f.replaceAll('\\', '/'))
@@ -39,6 +39,11 @@ void test('each file the pane writes is its own, whatever the computer is called
       `${AT}/devices/${called}.2/${C}.json`,
       `${mine}/${C}.copy.2.json`, // a second copy, which nobody writes again
       `${mine}/${C}.notes.copy.12.json`,
+      `${mine}/${C}.copy.2.notes.json`,
+      `${mine}/${C}-${name}.json`, // the same by OneDrive's own program
+      `${mine}/${C}.notes-${name}.json`,
+      `${mine}/all.colors-${name}.json`,
+      `${mine}/${C} (1).json`,
       `${mine}/deeper/${C}.json`,
       `${mine}/${C}.json.part`,
       `elsewhere/${mine}/${C}.json`,
@@ -47,5 +52,8 @@ void test('each file the pane writes is its own, whatever the computer is called
     ]) {
       assert.equal(its(other), false, `${name}: ${other}`);
     }
+    // a course that has a "-" itself
+    assert.ok(its(`${mine}/bio-101.json`) && its(`${mine}/bio-101.cards.json`));
+    assert.ok(!its(`${mine}/bio-102.json`));
   }
 });

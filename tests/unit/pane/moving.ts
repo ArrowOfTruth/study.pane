@@ -293,6 +293,18 @@ void test("progress that can't be joined stays beside it, and the pane says so",
   assert.ok(!fs.existsSync(from));
 });
 
+void test('progress with something in it that only a newer pane knows stays beside it, whole', async t => {
+  const {from, to, make, trash, here, names, before} = ground(t);
+  assert.equal(await make(from).move(to), '');
+  const newer =
+    '{"items": {"a": {"done": "x", "later": 1, "set": {}}}, "log": []}';
+  before(MINE, newer);
+  put(path.join(to, MINE), '{"items": {}, "log": []}');
+  await make(to).clear(trash);
+  assert.deepEqual(names(MINE), ['kite.101.copy.2.json', 'kite.101.json']);
+  assert.equal(here(MINE.replace('.json', '.copy.2.json')), newer);
+});
+
 void test("what can't come along keeps the folder before, the pane says so, and it's tried again", async t => {
   const {from, to, make, trash, here, names, before} = ground(t);
   assert.equal(await make(from).move(to), '');

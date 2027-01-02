@@ -1,5 +1,5 @@
 // One device's own file, here and another one in OneDrive
-// (apps/windows/progress.ts, weigh): an older one of its own never brings back
+// (apps/windows/syncing/own.ts, weigh): an older one of its own never brings back
 // what you took away since, and nothing that another computer with the same name
 // did is left out. With the files that the real Progress writes, for every kind
 // of what's yours.
@@ -8,7 +8,7 @@ import type {TestContext} from 'node:test';
 import type {Note} from '../../../apps/shared/rules/notebook.ts';
 import {hasFields, readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {together} from '../../../apps/shared/rules/together.ts';
-import {joined, weigh} from '../../../apps/windows/progress.ts';
+import {joined, weigh} from '../../../apps/windows/syncing/own.ts';
 import {
   C,
   Progress,
@@ -125,23 +125,12 @@ function computer(t: TestContext) {
   };
 }
 
-/** What counts of two versions: the texts are put in files, as the syncing does. */
-function asked(t: TestContext) {
-  const d = folder(t);
-  const [a, b] = [path.join(d, 'a'), path.join(d, 'b')];
-  return (k: Name, here: string, other: string) => {
-    fs.writeFileSync(a, here);
-    fs.writeFileSync(b, other);
-    return weigh(at(k), a, b);
-  };
-}
+/** What counts of two versions: the one here, and another. */
+const ask = (k: Name, here: string, other: string) =>
+  weigh(at(k), Buffer.from(here), Buffer.from(other));
 
 /** None of the older versions of a file has anything that the newest lacks. */
-function nothingBack(
-  had: Record<Name, string[]>,
-  ask: ReturnType<typeof asked>,
-  why = '',
-) {
+function nothingBack(had: Record<Name, string[]>, why = '') {
   for (const k of NAMES) {
     const now = had[k].at(-1);
     if (now === undefined) continue;
@@ -175,11 +164,10 @@ void test('what you took away never comes back from an older file: a checkmark, 
   c.picks(null);
   const sizes = NAMES.map(k => c.had[k].length);
   assert.deepEqual(sizes, [4, 3, 3, 2]);
-  nothingBack(c.had, asked(t));
+  nothingBack(c.had);
 });
 
 void test('at random, with one window or two, and a clock that is set back or is an hour off', t => {
-  const ask = asked(t);
   for (let round = 0; round < 10; round++) {
     const rnd = random(round);
     const which = (n: number) => Math.floor(rnd() * n);
@@ -220,13 +208,12 @@ void test('at random, with one window or two, and a clock that is set back or is
         });
       }
     }
-    nothingBack(c.had, ask, `round ${round}:`);
+    nothingBack(c.had, `round ${round}:`);
     t.mock.reset();
   }
 });
 
 void test('two computers of one name: whatever either did is in both, and both come to the very same', t => {
-  const ask = asked(t);
   const [a, b] = [computer(t), computer(t)];
   for (const [c, n] of [
     [a, 1],
@@ -277,7 +264,6 @@ void test('two computers of one name: whatever either did is in both, and both c
 });
 
 void test("nobody can tell with one that's cut off, empty, or of a newer version: none of it is ever left out", t => {
-  const ask = asked(t);
   const c = computer(t);
   c.does({done: '2027-02-02'});
   c.answers(3, 1.8e12);

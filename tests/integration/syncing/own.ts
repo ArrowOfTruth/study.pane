@@ -268,6 +268,18 @@ void test('what is saved in between goes up with the rest, at any moment', async
   }
 });
 
+void test("a second copy by OneDrive's own program in its folder isn't its own: taken away in OneDrive, it stays away", async t => {
+  const {drive, pc, now} = await two(t);
+  const copy = MINE.replace('.json', `-${ME}.json`);
+  fs.writeFileSync(pc.at(copy), now);
+  await pc.sync();
+  assert.equal(drive.text(copy), now);
+  drive.del(`${T}/${copy}`);
+  await pc.sync();
+  assert.ok(!fs.existsSync(pc.at(copy)));
+  assert.equal(drive.look(`${T}/${copy}`), null);
+});
+
 void test('at random: several computers, whose files go in OneDrive, or are older ones again, and some are set up anew', async () => {
   for (let i = 0; i < 12; i++) await round((Date.now() % 1e6) + i);
 });

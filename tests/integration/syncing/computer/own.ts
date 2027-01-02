@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {readOwn, sure, wordsOf} from '../../../../apps/shared/rules/sure.ts';
 import type {ProgressFile} from '../../../../apps/shared/rules/rules.ts';
-import {Progress, isOwn, weigh} from '../../../../apps/windows/progress.ts';
+import {isOwn, weigh} from '../../../../apps/windows/syncing/own.ts';
+import {Progress} from '../../../../apps/windows/progress.ts';
 import {Cloud, Trouble} from '../../../../apps/windows/syncing/cloud.ts';
 import {Fake, random} from './fuzz.ts';
 

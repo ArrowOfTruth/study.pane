@@ -77,8 +77,8 @@ type Todo = Record<'up' | 'down' | 'drop' | 'remove', string[]>;
  */
 type Weigh = (
   p: string,
-  here: string,
-  other: string,
+  here: Uint8Array,
+  other: Uint8Array,
 ) => 'here' | {readonly text: string} | null;
 /** What may differ from one use to another. The comment at Cloud says more. */
 export interface Rules {
@@ -1023,7 +1023,7 @@ class Cloud {
       }
       // from here on in one step, so nothing is saved in between
       const now = fs.readFileSync(f);
-      const its = weigh(p, f, part);
+      const its = weigh(p, now, fs.readFileSync(part));
       if (!its) return 'ask';
       if (its === 'here') {
         this.met.set(p, new Quick().add(now).end());
