@@ -128,8 +128,8 @@ jobs:
           overwrite: true
           retention-days: 2
 
-  windows: # four of the pane's unit tests leave themselves out on Linux: three are about what only Windows does, and one looks at the Electron that's there
-    name: 'unit tests of the pane that only Windows can run, and whether the packed pane opens at all'
+  windows: # four of the pane's unit tests leave themselves out on Linux: three are about what only Windows does, and one looks at the Electron that's there. Some of the tools' do too, about programs that end with the one that started them
+    name: 'unit tests of the pane and the tools that only Windows can run, and whether the packed pane opens at all'
     needs: [had, scripts] # which has the made-up courses ready
     if: needs.had.outputs.passed != 'true'
     runs-on: windows-latest
@@ -163,10 +163,17 @@ jobs:
           fail-on-cache-miss: true
       - name: get Electron, which runs the pane
         run: python tools/build/get_program.py "$RUNNER_TEMP" > get.txt 2>&1 || { cat get.txt; exit 1; }
-      - name: run the unit tests in the files that have one for Windows
+      - name: install what the tools' tests need (pymupdf and pillow)
+        run: python tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt
+      - name: run the pane's unit tests in the files that have one for Windows
         env:
           PANE_RAN: '${{ runner.temp }}/ran'
         run: mkdir -p "$PANE_RAN" && python tests/run.py unit pane update pages whole
+      - name: run the tools' unit tests in the files that have one for Windows
+        if: ${{ !cancelled() }} # both are told at once
+        env:
+          PANE_RAN: '${{ runner.temp }}/ran'
+        run: mkdir -p "$PANE_RAN" && python tests/run.py unit tools goes_too tablet
       - name: look for anything lost once the pane's syncing is ended at every step and started again
         if: ${{ !cancelled() }} # both are told at once
         run: python tests/run.py integration syncing every.step

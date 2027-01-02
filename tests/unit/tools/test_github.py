@@ -976,6 +976,15 @@ class EachPush(GitHub):
         self.assertEqual(self.flow.count("          alone: 'true'\n"), n)
         self.assertNotRegex(self.flow, r'\n +ref: ')
 
+    def test_what_only_windows_can_run_is_run_there(self) -> None:
+        """A tools' test that Linux leaves out passes nowhere, unless this job has its file."""
+        only = re.compile(r"(?m)^ *@unittest\.skipUnless\([\w.]+ == '(?:win32|nt)'")
+        files = (PANE / 'tests/unit/tools').glob('test_*.py')
+        its = {f.stem[5:] for f in files if only.search(f.read_text(encoding='utf-8'))}
+        job = self.flow[self.flow.index('\n  windows:') : self.flow.index('\n  steps:')]
+        named = re.findall(r'(?m)tests/run\.py unit tools (.+)$', job)
+        self.assertEqual([set(x.split()) for x in named], [its])
+
     def test_as_many_tablets_as_there_are_shares(self) -> None:
         """The workflow's list of tablets is the one the tests are divided over."""
         listed = ', '.join(str(n) for n in range(1, github.SHARES + 1))
