@@ -208,6 +208,21 @@ async function undone(two: Two, [html, first]: readonly [string, string]) {
   return [two.note(), two.page(0).innerHTML, two.page(1).innerHTML];
 }
 
+/**
+ * A text comes in that was typed without what's here, which the file then
+ * lacks. Nobody types after that. Gives what's in the file, and on both pages.
+ */
+async function joins(two: Two, [html, other]: readonly [string, string]) {
+  await two.fresh(html);
+  two.front(0);
+  two.caret(0, 0);
+  await two.type(' here');
+  await two.tick(3000);
+  two.comes(other);
+  await two.tick(3000);
+  return [two.note(), two.page(0).innerHTML, two.page(1).innerHTML];
+}
+
 /** Both are typed in, in the same line, before either hears of the other. */
 async function atOnce(two: Two, [html, at]: readonly [string, number]) {
   await two.fresh(html);
@@ -421,6 +436,12 @@ export const run: WindowTest['run'] = async t => {
     is.every(x => x === line('one other', 'two')),
     'what was typed in the other place comes in, though what was typed here is undone',
     JSON.stringify(is),
+  );
+  const joined = await both.run(joins, [line('one'), line('other')] as const);
+  say(
+    joined.every(x => x === line('one here', 'other')),
+    'what another place typed is put together with what is here, and saved without typing again',
+    JSON.stringify(joined),
   );
   for (const [name, html, at, want] of [
     ['', line('one', 'two'), 0, line('one rightX', 'left', 'two')],

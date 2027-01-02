@@ -46,6 +46,11 @@ export interface Two {
   readonly cursor: (n: number) => [before: string, after: string] | null;
   /** How far down on the screen the cursor is. */
   readonly down: (n: number) => number;
+  /**
+   * The file has another text in the note, from a place that had seen nothing of
+   * what these two kept. Each hears of it.
+   */
+  readonly comes: (html: string) => void;
   /** The note in the device's file. */
   readonly note: () => string;
   /** How often something was written. */
@@ -273,6 +278,11 @@ function host(course: string, day: string) {
       const at = selection(n).getRangeAt(0).getClientRects()[0];
       if (!at) throw new Error("the cursor isn't on the screen");
       return at.top;
+    },
+    comes(html) {
+      const notes = {[day]: {html, at: now + 1, saw: {}}};
+      files[file] = JSON.stringify({version: 1, course, notes});
+      for (const n of [0, 1]) told.push(() => its(n).typed?.());
     },
     note() {
       const text = files[file];
