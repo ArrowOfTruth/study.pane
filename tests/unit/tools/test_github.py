@@ -817,7 +817,8 @@ class Waiting(Case):
         )
 
 
-ITS = {'scripts', 'rules', 'windows', 'standards', 'build', 'inside'}  # what a push has tested
+# what a push has tested
+ITS = {'scripts', 'rules', 'windows', 'steps', 'standards', 'build', 'inside'}
 UNLESS = "needs.had.outputs.passed != 'true'"  # it has passed already: the job had looks
 
 
