@@ -6,7 +6,7 @@ A program writes this from the commits (`tools/release/changelog.py`), so don't 
 
 ## [Unreleased]
 
-Reason: it corrects what could be lost: words of a sentence could go from a note that was open in two places; with two copies of a device's file, a text typed in a note could go; what you typed in a note could be lost when it was open in two places; a mark made on a wksht could be lost when the file it waited in was damaged; what you wrote since the last save was lost when the app ended before the next one; the copy of OneDrive's version could be lost in a crash after yours went up; a file could go to OneDrive's recycle bin after a crash; this device's progress could be replaced in OneDrive by an almost empty one; a wksht, class notes, or progress that's deleted or damaged on one device goes on every device, with no other copy; what you wrote could be lost when Android ended the app; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
+Reason: it corrects what could be lost: a held note could be lost; what you typed or answered last could be lost; words of a sentence could go from a note that was open in two places; with two copies of a device's file, a text typed in a note could go; what you typed in a note could be lost when it was open in two places; a mark made on a wksht could be lost when the file it waited in was damaged; what you wrote since the last save was lost when the app ended before the next one; the copy of OneDrive's version could be lost in a crash after yours went up; a file could go to OneDrive's recycle bin after a crash; this device's progress could be replaced in OneDrive by an almost empty one; a wksht, class notes, or progress that's deleted or damaged on one device goes on every device, with no other copy; what you wrote could be lost when Android ended the app; what was saved seconds before Windows crashes or the power fails; a line that the app said was saved, when the tablet or phone crashes soon after; your progress, and what comes from OneDrive, when the tablet or phone crashes; your progress, and what comes from OneDrive, when the computer crashes.
 
 ### Added
 
@@ -15,11 +15,14 @@ Reason: it corrects what could be lost: words of a sentence could go from a note
 
 ### Fixed
 
+- notes: A held note stays, whenever the page is opened or the clock is set
 - android: Put both back when two marks look just the same
 - android: Go on when there's no memory for the journal
 - android: Let go of a mark that the library puts nowhere
+- notes: Keep an older text from coming back once the pane's own file can be read
 - android: Keep a stroke once when you leave with the pen down
 - android: Put nothing on the page while you write
+- Keep what you did last when another program holds the pane's own file at the start
 - android: Load the ink library's classes before anyone can write
 - notes: A file that another program holds for good is tried again quietly
 - notes: Have a note's lines once when it couldn't be written for a while
