@@ -80,7 +80,7 @@ internal open class MainActivity : Activity() {
   /** How often it started over since it could last be seen. */
   private var tries = 0
 
-  /** Something was kept from here: the others show it too. */
+  /** Something was kept from here, or waits to be: the others show it too. */
   private val others = Runnable {
     for (screen in all) if (screen != this && !screen.isDestroyed) screen.refresh()
     Typed.typedOn()
@@ -532,14 +532,9 @@ internal open class MainActivity : Activity() {
     @JavascriptInterface fun note(path: String): String = Sheets.picture(screen, path)
 
     // Without telling OneDrive yet
-    @JavascriptInterface
-    override fun keep(course: String, text: String): Boolean {
-      val isKept = super.keep(course, text)
-      if (isKept) {
-        later.removeCallbacks(others)
-        later.postDelayed(others, 250)
-      }
-      return isKept
+    override fun others() {
+      later.removeCallbacks(others)
+      later.postDelayed(others, 250)
     }
 
     /** Says whether a file is here. */
