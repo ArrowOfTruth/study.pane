@@ -29,6 +29,20 @@ class Taken(Case):
         self.assertEqual(self.kept('front', asked=False), [])
         self.assertEqual(self.kept('front'), ['tablet/front/new.png'])
 
+    def test_what_varies_is_painted_over(self) -> None:
+        """Where a picture says the time it's one color. A browser isn't kept."""
+        was, browser = self.folder / 'compare.png', self.folder / 'onedrive.browser.png'
+        for f in (was, browser):
+            Image.new('RGB', (1920, 1200), 'white').save(f)
+        to = self.folder / 'kept'
+        with mock.patch.dict(os.environ, {taken.WHERE: str(to)}):
+            taken.keep_screens('syncs', {was: 1, browser: 1}, {})
+        self.assertEqual([f.name for f in to.rglob('*.png')], ['compare.png'])
+        with Image.open(to / 'tablet/syncs/compare.png') as i:
+            [place] = taken.VARIES['compare']
+            self.assertEqual(i.crop(place).getcolors(), [(225 * 42, (128, 128, 128))])
+            self.assertEqual(i.getpixel((place[2], place[3])), (255, 255, 255))
+
     def test_what_shows_the_real_day_is_not_kept(self) -> None:
         """What shows the real day isn't kept, also on a phone."""
         for test in ('midnight', 'phone_notes'):

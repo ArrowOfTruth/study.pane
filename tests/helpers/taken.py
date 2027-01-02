@@ -112,6 +112,17 @@ NOT_KEPT = frozenset(
     ]
 )
 
+# Where a picture says something else each time, as left, top, right, and bottom: that's painted
+# over in what's kept. Without a place, none of it is a screen of ours, and it isn't kept
+VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
+    'compare': ((155, 88, 380, 130),),  # when it changed on this device
+    'downloads': ((595, 940, 680, 990),),  # how much room the device has
+    'onedrive.browser': (),  # the browser, where you sign in
+    'phone.update.text.normal': ((695, 125, 925, 185), (85, 185, 225, 240)),  # the version
+    'phone.update.text.twice.as.large': ((490, 245, 925, 345), (85, 355, 345, 455)),
+    'replaces': ((1070, 88, 1300, 130),),  # when it was replaced
+}
+
 
 def differ(a: Image.Image, b: Image.Image) -> bool:
     """Say whether a screen is still moving between two pictures of it.
@@ -175,5 +186,14 @@ def keep_screens(test: str, now: dict[Path, int], before: dict[Path, int]) -> No
         return
     at = Path(to) / 'tablet' / test
     for f in _taken(now, before):
+        places = VARIES.get(f.stem)
+        if places == ():
+            continue
         at.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(f, at / f.name)
+        if places is None:
+            shutil.copyfile(f, at / f.name)
+            continue
+        with Image.open(f) as i:
+            for place in places:
+                i.paste('gray', place)
+            i.save(at / f.name)

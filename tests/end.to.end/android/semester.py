@@ -38,6 +38,9 @@ from kit import (
 PANE = Path(__file__).resolve().parents[3]
 
 
+SAVED = '2027-02-02T05:30:00.000Z'  # the morning of taken.py, half an hour before it begins
+
+
 def courses6() -> tuple[dict[str, bytes], dict[str, bytes]]:
     """Return everything the app gets from OneDrive for the six made-up courses.
 
@@ -55,6 +58,13 @@ def courses6() -> tuple[dict[str, bytes], dict[str, bytes]]:
             stdout=subprocess.DEVNULL,
             env={**os.environ, 'STUDY_PANE_COURSES': str(top)},
         )
+        # a screen that says when the list is from says the same each time
+        its = top / 'study.pane/cloud.sync/tablet/snapshot.json'
+        text, n = re.subn(
+            r'"saved":"[^"]+"', f'"saved":"{SAVED}"', its.read_text('utf-8'), count=1
+        )
+        assert n, its
+        its.write_bytes(text.encode())
 
     def of(folder: Path) -> dict[str, bytes]:
         return {

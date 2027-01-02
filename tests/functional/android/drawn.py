@@ -5,6 +5,7 @@ Part of tablet.py, which runs it.
 
 import contextlib
 import datetime as dt
+import itertools
 import json
 import re
 from collections.abc import Generator
@@ -711,11 +712,20 @@ def before_class(questions: int = 0, form_: str = '') -> None:
     settle(3)
 
 
+def dated(path: str, second: int = 0) -> None:
+    """Have a file changed at the same minute each time, since a question about it says when.
+
+    second: another one for each change of the same file. The app knows a change by its time.
+    """
+    sh(f"touch -t 202702020540.{second:02} '{ROOT}/{path}'")
+    own(ROOT)
+
+
 def both_changed(microsoft: Microsoft, files: Files, path: str) -> None:
     """Change a wksht here, and the same one in OneDrive."""
     sh(f'am force-stop {APP}')
     push(files[path] + b'\n% here\n', f'{ROOT}/{path}')
-    own(ROOT)
+    dated(path)
     microsoft.put(path, files[path] + b'\n% there\n')
 
 
@@ -849,7 +859,7 @@ def too_late(*cases: tuple[str, list[str], str, bool]) -> None:
     Each case has its name, what's pressed before the other device does something, what's pressed
     after it, and whether the wksht changed once more there or was settled. Nothing is chosen then.
     """
-    was = local()
+    was, changes = local(), itertools.count()
     with Microsoft(cloud()) as microsoft:
         drive()
         microsoft.sign_in()
@@ -869,7 +879,7 @@ def too_late(*cases: tuple[str, list[str], str, bool]) -> None:
                         for where in ('here', 'there')
                     )
                     push(mine, f'{ROOT}/{WKSHT}')
-                    own(ROOT)
+                    dated(WKSHT, next(changes))
                     microsoft.put(WKSHT, theirs)
                     sh(f'am start -W -n {APP}/.MainActivity')
                     says('changed in two places', 90)
