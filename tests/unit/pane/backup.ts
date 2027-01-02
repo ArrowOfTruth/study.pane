@@ -502,6 +502,7 @@ void test('with the courses in the folder of OneDrive’s own program, the night
   );
   await n.look();
   assert.match(n.trouble, /OneDrive/);
+  assert.equal(n.copies, 'nowhere', 'and Settings is told that');
   assert.ok(!fs.existsSync(m.backups));
 });
 
@@ -558,6 +559,7 @@ void test('after one that failed it waits an hour, and says what went wrong', as
   assert.equal(tries, 1);
   assert.match(n.trouble, /enough free space/);
   assert.equal(n.stands, null);
+  assert.equal(n.copies, null, 'there is a place, and none in it yet');
   const full = new Nightly(m.b, m.home, () => {}); // a folder: it can't be written
   await full.look();
   await full.look();
@@ -589,7 +591,7 @@ void test('what was missed is told, and filled in an hour later: no second night
   const says: Array<number | undefined> = [];
   const pane = () => {
     const its: Nightly = new Nightly(m.b, keep, () => {
-      says.push(its.copies?.missed);
+      says.push(its.copies === 'nowhere' ? undefined : its.copies?.missed);
     });
     return its;
   };

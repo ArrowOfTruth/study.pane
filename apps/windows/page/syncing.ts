@@ -144,16 +144,24 @@ const missed = (n: number) =>
   n
     ? `. ${n === 1 ? "1 file couldn't be copied. It's" : `${n} files couldn't be copied. They're`} tried again within the hour.`
     : '';
+/** What's said of the nightly copies, by how they stand. */
+const ofCopies = (c: NonNullable<Syncs['copies']> | null) => {
+  if (c === 'nowhere') {
+    return "None. There's no place for them outside OneDrive's own folder";
+  }
+  if (!c) return 'None yet. The pane makes the first one by itself';
+  return `${Date.now() - c.made > LATE ? 'None since' : 'Last made'} ${rules.when(c.made)}. All copies take ${gb(c.size)}${missed(c.missed ?? 0)}`;
+};
 /** The nightly copies of what you wrote. */
 const copies = ({copies: c}: Syncs) =>
   c === undefined
     ? null
     : line(
         'A copy each night of what you wrote',
-        c
-          ? `${Date.now() - c.made > LATE ? 'None since' : 'Last made'} ${rules.when(c.made)}. All copies take ${gb(c.size)}${missed(c.missed ?? 0)}`
-          : 'None yet. The pane makes the first one by itself',
-        c ? [button('Open', 'copies', async () => ask('copies'))] : [],
+        ofCopies(c),
+        c && c !== 'nowhere'
+          ? [button('Open', 'copies', async () => ask('copies'))]
+          : [],
       );
 function on(s: Syncs) {
   const l = s.late;

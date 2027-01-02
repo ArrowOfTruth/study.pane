@@ -72,6 +72,13 @@ export const run: WindowTest['run'] = async t => {
       state: state(null),
       says: [`${LINE}\nNone yet. The pane makes the first one by itself`],
     },
+    {
+      name: 'no.place',
+      state: state('nowhere'),
+      says: [
+        `${LINE}\nNone. There's no place for them outside OneDrive's own folder`,
+      ],
+    },
   ].map(x => ({...x, wide: 760, high: 720, end: true}));
   await drawn(t, w, [
     ...all,

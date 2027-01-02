@@ -38,6 +38,9 @@ const NIGHT = /^\d{4}\.\d\d\.\d\d$/;
 /** What a program that has a file open answers with, and what may soon pass. */
 const BUSY = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOENT']);
 
+/** There's no place for the nights: OneDrive's own program would send them. */
+class NoPlace extends Said {}
+
 /** What's written down about one night. */
 interface Made {
   /** When it was made, in ms. Its folder's time changes with what's put in it. */
@@ -186,7 +189,7 @@ function placeOf(home: string, own: string, onedrive: readonly string[]) {
   const top = path.dirname(path.resolve(home));
   const at = top === path.resolve(home) || isSent(top) ? own : top;
   if (isSent(at)) {
-    throw new Said(
+    throw new NoPlace(
       `${at} is in OneDrive's own folder, where its program would send the nightly copies up too.`,
     );
   }
@@ -622,6 +625,8 @@ class Nightly {
   stands: Stands | null | undefined;
   /** What went wrong the last time, in words, or ''. */
   trouble = '';
+  /** Whether there's no place for the nights at all (NoPlace). */
+  isNowhere = false;
   /** What tonight's misses (Night.missed). */
   missed: readonly string[] = [];
   /** When one failed or missed something last, or null. */
@@ -641,6 +646,7 @@ class Nightly {
 
   /** What Settings shows of it. undefined: nobody looked yet. */
   get copies() {
+    if (this.isNowhere) return 'nowhere';
     return this.stands && {...this.stands, missed: this.missed.length};
   }
 
@@ -679,6 +685,7 @@ class Nightly {
       this.trouble = '';
     } catch (e) {
       this.trouble = wordsOf(e);
+      this.isNowhere = e instanceof NoPlace;
       this.#fails();
       this.stands ??= null;
       this.told();
