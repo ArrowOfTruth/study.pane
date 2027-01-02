@@ -10,6 +10,8 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 
 ### Added
 
+- android: Write down what went wrong on the tablet and the phone, in a file in your own OneDrive
+- windows: Write down what went wrong on the computer, in a file in your own OneDrive
 - syncing: Show what you did on both, when two computers have the same name
 
 ### Fixed
