@@ -15,6 +15,7 @@ Reason: it corrects what could be lost: what you wrote since the last save was l
 
 ### Fixed
 
+- android: Draw the pages once more after one was read late
 - android: Cut each pencil stroke into shapes only once
 - android: Show what was put back, also when a page is read late
 - android: Keep a stroke from the moment the pen is lifted
