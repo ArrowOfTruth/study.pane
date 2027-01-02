@@ -82,6 +82,9 @@ def test(
         try:
             before()
             said = there(name)
+            for line in said.splitlines():
+                if ': found.' in line:  # what it found out, such as how long something took
+                    print(f'  inside_{name}: {line.partition("=")[2]}', flush=True)
             assert 'said=fine' in said, said
         finally:
             if after:
@@ -179,9 +182,20 @@ INSIDE = [
             'journal_unsure',
             'journal_pens',
             'journal_slow',
+            'journal_button',
+            'journal_cut',
+            'journal_lifted',
+            'journal_goes',
+            'journal_without',
+            'journal_stayed',
+            'journal_edge',
+            'journal_words',
+            'journal_writing',
             'journal_late',
             'journal_late_next',
+            'journal_late_unsaved',
             'journal_late_turned',
+            'journal_marks',
             'journal_late_home',
             'journal_refused',
             'journal_another',

@@ -67,6 +67,9 @@ internal class Penned(private val on: Inside, val screen: WkshtActivity) {
   /** Gives where each of them is. */
   fun places(): List<RectF> = all().map { (it.annotation as StampAnnotation).bounds }
 
+  /** Gives where the first page ends, in points. */
+  fun bottom(): Float = on.main { page.height() * WIDE / page.width() }
+
   /** Waits until all that was asked of it is done. */
   fun rests() {
     on.wait("the history at rest") { !undo.isBusy && !sheet.isSaving() && !desk.isOnItsWay() }
