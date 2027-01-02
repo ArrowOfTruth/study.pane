@@ -12,9 +12,11 @@ In each run's folder:
     made.by   which copy of the code made it (where.py), for clear.py
     in.use    open as long as the run goes on, with the number of its process
     failed/   what's kept of each try that failed (failures.py)
+    tablet.<port>/   what each of a run's virtual tablets made
 """
 
 import os
+import re
 import shutil
 import stat
 import sys
@@ -31,7 +33,9 @@ ALL, IN_USE = 'pane.tests', 'in.use'
 NAMES = ('TMP', 'TEMP', 'TMPDIR')  # where a program makes its temporary files: each system's own
 GOES = '.goes'  # its name once it's sure that no run uses it
 A_DAY = 24 * 60 * 60
-FAILED, SAYS = 'failed', ('.png', '.log', '.txt')  # all that stays of a run that failed
+# all that stays of a run that failed: these, in its folder and in each of its tablets'
+FAILED, SAYS = 'failed', ('.png', '.log', '.txt')
+A_TABLET = re.compile(r'tablet\.\d+')
 
 
 def runs(temp: Path) -> list[Path]:
@@ -167,15 +171,20 @@ def _take(at: Path) -> None:
 def _is_over(its: Path, passed: bool) -> None:
     """Clear a run's folder: only each failed try stays, and its logs and pictures if it failed.
 
+    Those of each of its tablets too. Not from deeper: the made-up courses have pictures as well.
     As it ends, Android's emulator starts a program that waits for 20 seconds, to end it if it
     hangs. That one holds the log until then, so this tries for 30.
     """
-    stays = {its / FAILED}
+    stays, at = {its / FAILED}, [its]
     if not passed:
-        stays |= {f for f in its.iterdir() if f.suffix in SAYS and f.is_file()}
+        its_own = [d for d in its.iterdir() if not (d.is_symlink() or d.is_junction())]
+        at += [d for d in its_own if A_TABLET.fullmatch(d.name) and d.is_dir()]
+        said = {d: {f for f in d.iterdir() if f.suffix in SAYS and f.is_file()} for d in at}
+        at = [d for d in at if said[d] or d == its]
+        stays |= {*at[1:]}.union(*said.values())
     whose = its / MADE_BY
     for _ in range(120):
-        if not (left := [f for f in its.iterdir() if f not in {*stays, whose}]):
+        if not (left := [f for d in at for f in d.iterdir() if f not in {*stays, whose}]):
             break
         for f in left:
             _take(f)

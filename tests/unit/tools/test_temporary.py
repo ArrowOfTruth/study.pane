@@ -50,11 +50,11 @@ class Temporary(Case):
                 self.assertEqual(inner, {**os.environ}, 'one that is started in it has the same')
         self.assertEqual(list((self.folder / temporary.ALL).iterdir()), [])
 
-    def left(self, code: int | str | None, *made: str) -> list[str]:
-        """Return what's left of a tablet's run that made these files and ended with this code."""
+    def left(self, code: int | str | BaseException | None, *made: str) -> list[str]:
+        """Return what's left of a tablet's run that made these files and ended like this."""
         self.instead(os, environ={k: v for k, v in os.environ.items() if k != 'GITHUB_ACTIONS'})
         with (
-            contextlib.suppress(SystemExit),
+            contextlib.suppress(SystemExit, KeyboardInterrupt, ValueError),
             temporary.of_a_run('tablet', self.folder) as its,
         ):
             self.assertTrue((its / temporary.IN_USE).is_file())
@@ -64,7 +64,7 @@ class Temporary(Case):
             for name in made:
                 (its / name).parent.mkdir(parents=True)
                 (its / name).write_text('x')
-            sys.exit(code)
+            raise code if isinstance(code, BaseException) else SystemExit(code)
         at = self.folder / temporary.ALL
         return sorted(f.relative_to(at).as_posix().partition('/')[2] for f in files(at))
 
@@ -80,6 +80,53 @@ class Temporary(Case):
         made = ('failed/lasso.try.1/why.txt', 'made.up/test.999/a.pdf')
         self.assertEqual(self.left(1, *made), kept)
         self.assertEqual(self.left('no app')[0], kept[0], 'a word is an error too')
+
+    def test_a_run_that_was_broken_off_has_failed(self) -> None:
+        """By an error, or by Ctrl+C: neither comes with an exit code."""
+        for wrong in (ValueError('x'), KeyboardInterrupt()):
+            self.assertIn('wksht.png', self.left(wrong))
+            shutil.rmtree(self.folder / temporary.ALL)
+
+    def test_each_of_its_tablets_leaves_its_pictures_too(self) -> None:
+        """Each tablet of a run has a folder of its own in the run's. Only if it failed."""
+        made = (
+            'tablet.5580/lasso.png',
+            'tablet.5580/made.up/map.png',
+            'tablet.5582/push.tmp',
+            'made.up/map.png',
+        )
+        kept = ['emulator.5580.log', 'made.by', 'tablet.5580/lasso.png', 'wksht.png']
+        self.assertEqual(self.left(0, *made), [])
+        self.assertEqual(self.left(1, *made), kept)
+        at = next((self.folder / temporary.ALL).iterdir())
+        self.assertEqual(
+            sorted(f.name for f in at.iterdir() if f.is_dir()), ['tablet.5580'], 'an empty one'
+        )
+
+    def test_a_link_in_a_tablets_run_goes_and_what_it_leads_to_stays(self) -> None:
+        """It can lead to the tools of every copy."""
+        tools = self.put('tools/a.js', 'shared')
+        self.instead(os, environ={k: v for k, v in os.environ.items() if k != 'GITHUB_ACTIONS'})
+        self.instead(time, sleep=lambda _: None)
+        with temporary.of_a_run('tablet', self.folder) as its:
+            standards.link(its / 'node_modules', tools.parent)
+        self.assertFalse(its.exists())
+        self.assertEqual(tools.read_text(), 'shared')
+        with (
+            self.assertRaises(SystemExit),
+            temporary.of_a_run('tablet', self.folder) as its,
+        ):
+            standards.link(its / 'tablet.5580', self.put('shots/a.png', 'x').parent)
+            self.put('shots/b.js', 'shared')
+            sys.exit(1)
+        self.assertFalse((its / 'tablet.5580').exists())
+        self.assertTrue((self.folder / 'shots/b.js').is_file())
+
+    def test_a_tablets_run_takes_away_what_is_old(self) -> None:
+        """Also when it's started by itself, and not by run.py."""
+        old = self.old(f'{temporary.ALL}/windows.a')
+        self.left(0)
+        self.assertFalse(old.exists())
 
     def test_a_failed_try_stays_when_it_passed_in_the_end(self) -> None:
         """It can be a fault that shows only now and then."""
