@@ -274,6 +274,7 @@ jobs:
           PANE_GPU: lavapipe
           PANE_SLOW: '3'
           TMPDIR: '${{ runner.temp }}/shots'
+          PANE_SCREENS: '${{ runner.temp }}/screens'
           PANE_FAILED: '${{ runner.temp }}/failed'
           PANE_RESULTS: '${{ runner.temp }}/results.jsonl'
           GH_TOKEN: '${{ github.token }}'
@@ -302,7 +303,7 @@ jobs:
           overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: python3 tools/release/pictures.py keep "$RUNNER_TEMP/shots" show
+        run: python3 tools/release/pictures.py keep "$RUNNER_TEMP/screens" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -311,6 +312,17 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14 # at night they show what isn't released yet
+      - name: pick out every picture of a screen that its tests took
+        run: python3 tools/release/screens.py keep "$RUNNER_TEMP/screens" screens
+      - name: keep them, to see at a release which screens changed
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'screens.tablet.${{ matrix.its.n }}'
+          path: screens
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+          compression-level: 0
       - name: list in the run's summary each try of a test that failed, also when it then passed
         id: swept
         if: always()
@@ -395,6 +407,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pane"
       - name: run the unit tests, and each window's test in hidden windows
         env:
+          PANE_SCREENS: '${{ runner.temp }}/screens'
           PANE_FAILED: '${{ runner.temp }}/failed'
           NAMES: '${{ needs.plan.outputs.windows }}'
         run: |
@@ -410,7 +423,7 @@ jobs:
           overwrite: true
           retention-days: 2
       - name: pick out the pictures that the readme shows
-        run: python tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt && python tools/release/pictures.py keep "$RUNNER_TEMP/pane" show
+        run: python tools/common/downloads.py pip install -q --no-deps -r tests/helpers/requirements.txt && python tools/release/pictures.py keep "$RUNNER_TEMP/screens" show
       - name: keep them for the release
         uses: actions/upload-artifact@v7
         with:
@@ -419,6 +432,17 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
+      - name: pick out every picture of a screen that its tests took
+        run: python tools/release/screens.py keep "$RUNNER_TEMP/screens" screens
+      - name: keep them, to see at a release which screens changed
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens.windows
+          path: screens
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+          compression-level: 0
       - name: list in the run's summary each try of a test that failed, also when it then passed
         id: swept
         if: always()
@@ -854,8 +878,16 @@ jobs:
       ]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.final == 'true' && needs.app.result == 'success' && needs.own.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
+      - name: get the code, for the program that packs the pictures
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: use the versions that the first job took
+        uses: ./.github/actions/latest
+        with:
+          node: 'false'
       - name: get the app that the virtual tablets ran
         uses: actions/download-artifact@v8
         with:
@@ -884,6 +916,16 @@ jobs:
       - name: put the app beside them
         if: needs.plan.outputs.ready == 'true'
         run: mkdir release/app && cp signed/unsigned.apk release/app/
+      - name: get every picture of a screen that the tests took
+        if: needs.plan.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'screens.*'
+          merge-multiple: true
+          path: screens
+      - name: put them in one file, for the next release to compare its screens with
+        if: needs.plan.outputs.ready == 'true'
+        run: python3 tools/release/screens.py pack screens release/packages/screens.zip
       - name: keep all that a release of this commit puts out
         if: needs.plan.outputs.ready == 'true'
         uses: actions/upload-artifact@v7

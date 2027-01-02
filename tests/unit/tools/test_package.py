@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import os
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import override
@@ -199,7 +198,32 @@ class Release(Case):
         made = self.programs.with_('create', '--latest')
         self.assertEqual([x[3] for x in made], ['v2026.12.06.0917'], 'as its installer')
         self.assertIn('what', (self.folder / 'notes.md').read_text())
-        self.assertTrue(re.search(r'is the latest now\.$', self.printed.getvalue().strip()))
+        self.assertRegex(self.printed.getvalue(), r'is the latest now\.\n')
+
+    def test_the_pictures_of_its_screens_come_last(self) -> None:
+        """They're put with the release once it's out, for the next one to compare with."""
+        f = self.put(package.SCREENS)
+        self.release()
+        ran = [x[1:4] for x in self.programs.ran if x[1:3] != ['release', 'list']]
+        self.assertEqual(
+            ran[-2:], [['release', x, 'v2026.12.06.0917'] for x in ('create', 'upload')]
+        )
+        self.assertIn(str(f), self.programs.ran[-2])
+        self.assertNotIn('::warning::', self.printed.getvalue())
+
+    def test_a_release_is_out_without_its_pictures_too(self) -> None:
+        """None there, or GitHub doesn't take them: that's said, and the release stays."""
+        for there in (False, True):
+            with self.subTest(there):
+                if there:
+                    self.put(package.SCREENS)
+                self.fails = 'upload'
+                self.release()
+                self.assertIn(
+                    f'::warning::{package.SCREENS if there else "There is no"}',
+                    self.printed.getvalue(),
+                )
+                self.assertEqual(self.there[0]['tagName'], 'v2026.12.06.0917')
 
     def release(self, *there: str) -> list[str]:
         """Release with these there already, and return which of them are gone."""

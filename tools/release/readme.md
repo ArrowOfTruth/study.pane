@@ -18,6 +18,7 @@ A release is a push to the branch `release`, and nothing else is one:
 | `offer.py`            | whether a release is offered: at most once in 7 days, unless it can't wait      |
 | `changelog.py`        | writes `changelog.md`                                                          |
 | `may_be_released.py`  | what a commit needs before `release` takes it                                  |
+| `screens.py`          | one page with every screen that changed since the last release                  |
 
 `check` and `final` run the quick checks here before they send anything: `github.py quick`, which is `standards.py check` and `github.py own`.
 
@@ -43,6 +44,20 @@ How much of the code the tests reach holds nothing back. The night reports it (`
 A release that waits ends by itself after 30 days ([GitHub's limits](https://docs.github.com/en/actions/reference/limits)), and its packages are kept for 14.
 
 The lock is on GitHub, and not in this repo: the environment `packages` has the key, gives it only to the branch `release`, and has the human developer as its required reviewer. Whoever starts a release can't approve it.
+
+## Every screen that changed
+
+The tests take pictures of the screens while they check them. Before a release, one page shows each screen that isn't as it was in the last release: before, after, and its drawing where there is one.
+
+```
+python tools/release/screens.py page <number of the run that it goes out from> <an empty folder> --drawings <folder>
+```
+
+- **Where the pictures are:** each job of a run keeps its own as `screens.<job>`, for 14 days. A release has those of its version in `screens.zip`, beside its packages. They're put there once it's out, and never hold it back. The pane and the app don't look at that file.
+- **The first time** the last release has none, and the page says so.
+- **What counts as changed:** more than `DOTS` dots that differ by more than `LEVEL` (`screens.py`), since the same screen drawn twice differs a little. What says something else each time, such as the time of day, says the same in every picture ([`steady.ts`](../../tests/helpers/steady.ts), [`taken.ts`](../../tests/helpers/taken.ts), and [`taken.py`](../../tests/helpers/taken.py)).
+- **Which tests have any:** every window's test, and a tablet's in `SAME_DAY` and `REAL_DAY` (`taken.py`). The ones that show the real day are never the same, so they aren't kept (`NOT_KEPT`).
+- **A drawing** is found by the line in the readme beside it: "`built.<screen>.<device>.png`: `tests/<file>` took it, as `<picture>.png`". It's the file with `mockup` in place of `built`.
 
 ## A practice release
 

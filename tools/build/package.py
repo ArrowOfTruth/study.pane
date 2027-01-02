@@ -15,7 +15,8 @@ an older one is deleted, and never changed. Every version's code stays marked wi
     python tools/build/package.py notes               what the next release would say, as it is now
     python tools/build/package.py release <folder>    on GitHub, and only for the branch release:
         that installer, the signed app, and version.json, which the installed pane and the app look
-        at, as the newest release. Only when something in them changed since the last one
+        at, as the newest release. Only when something in them changed since the last one. Then
+        the pictures of its screens (tools/release/screens.py) beside them
     python tools/build/package.py rehearse <folder>   the same up to there, with an app that isn't
         signed yet: everything is looked at and written, and nothing is released
 
@@ -55,6 +56,7 @@ from repo import PANE, PROGRAM, REPO, git
 from where import sure
 
 NAMES = ('study.pane.setup.exe', 'study.pane.apk', 'version.json')
+SCREENS = 'screens.zip'  # tools/release/screens.py
 CODE = (
     'apps/windows',
     'apps/shared',
@@ -508,6 +510,23 @@ def rehearse(at: Path) -> None:
         print(f'- {n}: {(at / n).stat().st_size:,} bytes, {tested.sha(at / n)[:12]}')
 
 
+def add_screens(at: Path, tag: str) -> None:
+    """Put the pictures of its screens with a release that's out, for the next one to compare with.
+
+    Only then, and a fault only warns: no device needs them, so they never hold a release back.
+    """
+    f = at / SCREENS
+    if not f.is_file():
+        print(
+            f'::warning::There is no {SCREENS}, so the next release has nothing to compare with.'
+        )
+        return
+    p = downloads.run(['gh', 'release', 'upload', tag, str(f), '--clobber', '-R', REPO], 5)
+    if p.returncode:
+        why = p.stderr.decode('utf-8', 'replace').strip()[:400]
+        print(f'::warning::{SCREENS} is not with {tag}: {why}')
+
+
 def release(at: Path) -> None:
     """Release what's in this folder, unless nothing in it changed."""
     if why := elsewhere():
@@ -528,6 +547,7 @@ def release(at: Path) -> None:
         '--latest',
     )
     print(f'{tag} is the latest now.', flush=True)
+    add_screens(at, tag)
     if gone := tidy(tag):
         print(f'Gone: {", ".join(gone)}')
 
