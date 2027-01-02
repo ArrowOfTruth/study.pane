@@ -98,6 +98,7 @@ from drawn import (  # noqa: E402 - found once the path above is set
 from drive import (  # noqa: E402 - found once the path above is set
     costs,
     downloads,
+    ends_at_requests,
     folder,
     lives,
     mobile,
@@ -265,6 +266,7 @@ TESTS: list[FunctionType] = [
     folder,
     troubles,
     syncs,
+    ends_at_requests,
     lives,
     unsaved,
     replaces,
