@@ -30,7 +30,7 @@ For any agent that changes this repo. [`readme.md`](readme.md) says what the pan
 ## Commits and branches
 
 - **[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/),** signed, and one for each change that stands by itself. The titles of a `feat` or `fix` are for whoever uses the pane.
-- **Work happens on a small branch of its own.** Every push is checked by itself, and `main` takes only what passed. Each release needs a person's yes.
+- **Work happens on a small branch of its own, with all of `main` in it at every push.** Every push is checked by itself, and `main` takes only what passed. Each release needs a person's yes.
 - **A change to saving or syncing is reviewed by a second agent** that didn't write it, before `main` has it. Its task is to find an order of events that loses something. These files count:
   - In `apps/android/kotlin/study/pane/app/`: `Saves.kt`, `Sheet.kt`, `Steady.kt`, `History.kt`, `Unsaved.kt`, `Paper.kt`, `Store.kt`, `Sync.kt`, `Pass.kt`, `Drive.kt`, `Rules.kt`, `Asks.kt`, `Known.kt`, `Yours.kt`, `Waits.kt`, and the journal's files once they exist.
   - In `apps/android/page/`: `kept.ts`.
