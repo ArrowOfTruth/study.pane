@@ -5,13 +5,13 @@
 //   that, the older pane saves some of everything it keeps for you, and what it
 //   shows of it then is written down
 // - writes down what the newer pane shows of it, once that one is open, and
-//   whether its hotkeys have the library there that they ask Windows with.
-// The pane that's out loads this too, with require(): its own code is
-// JavaScript, in other folders. So nothing here waits at the top, and it uses
-// only what both have.
+//   whether its hotkeys have the library there that they ask Windows with
+// - writes down what goes wrong in it (wrong.txt), also when it can't be loaded.
+// The pane that's out loads this too, so it uses only what both have. Both are
+// loaded as their own index.js does it (package.py), with import(): require()
+// can't load a module that waits at its top, such as snapshot.ts.
 //   PANE_TRIED   the folder that what's written down goes in
 import fs from 'node:fs';
-import {createRequire} from 'node:module';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {
@@ -193,7 +193,24 @@ app.on('browser-window-created', (_, w) => {
   });
 });
 
-const main = ['windows/main.js', 'apps/windows/main.ts']
-  .map(f => path.join(CODE, f))
-  .find(f => fs.existsSync(f));
-createRequire(import.meta.url)(sure(main, "the pane's code"));
+process.on('uncaughtException', wrong);
+process.on('unhandledRejection', wrong);
+app.on('web-contents-created', (_, w) => {
+  w.on('preload-error', (_e, _at, e) => {
+    wrong(e);
+  });
+  w.on('render-process-gone', (_e, {reason}) => {
+    wrong(`a page's process ended: ${reason}`);
+  });
+  w.on('console-message', d => {
+    if (d.level !== 'error') return;
+    wrong(`${d.sourceId}:${d.lineNumber} ${d.message}`);
+  });
+});
+
+try {
+  await import(pathToFileURL(path.join(CODE, 'apps/windows/main.ts')).href);
+} catch (e) {
+  wrong(e);
+  app.exit(1);
+}
