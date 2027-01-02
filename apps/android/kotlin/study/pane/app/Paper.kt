@@ -2,6 +2,7 @@ package study.pane.app
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.WorkerThread
 import java.io.File
 import java.io.IOException
 
@@ -10,6 +11,9 @@ import java.io.IOException
  *
  * It's written beside it first, checked, and then moved over it whole. Nothing of the screen is in
  * here, so tests/integration/syncing/ tries it with three devices at once.
+ *
+ * The journal hears of each save twice: before it goes to its place, and once it's there, wherever
+ * that is and whoever puts it there. So each file that can come there is known by then.
  */
 internal class Paper(
   private val context: Context,
@@ -48,8 +52,17 @@ internal class Paper(
   /** The last save, when it couldn't get into its place. */
   @Volatile private var unsaved: Unsaved.One? = null
 
+  /** Which file that is, and which one the save is that's on its way, as the journal knows them. */
+  private var held: PdfFingerprint? = null
+  private var going: PdfFingerprint? = null
+
   /** Whether you left without what couldn't be saved. */
   private var isLeft = false
+
+  /** What was written since the file was, on the disk. A copy has none: it goes nowhere. */
+  @Volatile
+  var journal: Journal? = null
+    private set
 
   // The file as last read or written here, to see a change from outside
   private var size = file.length()
@@ -76,6 +89,30 @@ internal class Paper(
     return File(folder, "${file.name}.tmp")
   }
 
+  /**
+   * Takes up its journal, and gives what the file lacks of what was written.
+   *
+   * Before anything can be written, and after it's sure that no older save takes its place anymore.
+   */
+  @WorkerThread
+  fun takesUp(folder: JournalFolder): Journal.Opened {
+    val path = path ?: return Journal.Opened(emptyList())
+    val now = if (isFresh) null else PdfFingerprint.of(file)
+    val its = folder.journal(path)
+    journal = its
+    return its.open(now, by = this)
+  }
+
+  /** Tries again what the journal couldn't write, if there's anything. */
+  fun again() {
+    journal?.run { if (isBehind()) again() }
+  }
+
+  /** Hears that what's on the pages is what's in the file: whatever was written since is undone. */
+  fun emptied() {
+    journal?.emptied(by = this)
+  }
+
   /** Gives the size and time of the file that a save goes over. Both are 0 when there is none. */
   private fun over() = if (isFresh) 0L to 0L else size to changed
 
@@ -90,7 +127,7 @@ internal class Paper(
    * `isIn` hears where it is, before anything else can come there.
    */
   fun keep(part: File, isIn: (File) -> Unit = {}): String? {
-    val whole = Unsaved.written(part)
+    val whole = named(part)
     try {
       if (count.of(whole) != pages) {
         throw IOException("the saved copy has the wrong number of pages")
@@ -113,6 +150,31 @@ internal class Paper(
     } finally {
       Unsaved.end(whole)
     }
+  }
+
+  /**
+   * Gives a save the name it's found by when the app is ended.
+   *
+   * The journal knows it before that, or it could get to its place as one that nobody knows, and
+   * would look like another device's. So when the journal can't take that, this save goes nowhere:
+   * what was written is still in the journal, and on the pages.
+   */
+  private fun named(part: File): File {
+    var isNamed = false
+    try {
+      going = told(part)
+      return Unsaved.written(part).also { isNamed = true }
+    } finally {
+      if (!isNamed) Unsaved.end(part)
+    }
+  }
+
+  /** Tells the journal of a file that's about to go to its place, and waits until it has that. */
+  private fun told(file: File): PdfFingerprint? {
+    val its = journal ?: return null
+    val print = PdfFingerprint.of(file)
+    its.saved(print, by = this)
+    return print
   }
 
   /**
@@ -161,6 +223,7 @@ internal class Paper(
         unsaved =
           Unsaved.keep(context = context, part = part, paper = this, path = path, over = over())
       }
+      held = going
     } catch (e: IOException) {
       Log.w("pane", "what couldn't be saved couldn't be kept either", e)
     }
@@ -183,7 +246,7 @@ internal class Paper(
   }
 
   /** The empty one that takes a save's place, if one does, and a copy of it that's on the disk. */
-  private data class Empty(val from: File?, val copy: File)
+  private data class Empty(val from: File?, val copy: File, val print: PdfFingerprint? = null)
 
   /** Gives the empty one it was, if all you wrote in this save is erased again. */
   private fun source(part: File): File? {
@@ -199,11 +262,10 @@ internal class Paper(
     try {
       its.from.copyTo(its.copy, overwrite = true)
       Store.settle(its.copy)
-      isWhole = true
+      return its.copy(print = told(its.copy)).also { isWhole = true }
     } finally {
       if (!isWhole) its.copy.delete()
     }
-    return its
   }
 
   /**
@@ -218,6 +280,7 @@ internal class Paper(
     val from = source(part) ?: return
     val its = if (empty.from == from) empty else empty(part)
     Store.put(from = its.copy, to = part)
+    going = its.print
   }
 
   /**
@@ -230,6 +293,9 @@ internal class Paper(
     if (!Store.written(part)) {
       part.delete()
       drop()
+      going?.let {
+        journal?.placed(path = path.orEmpty(), file = it, now = null, by = this)
+      }
       return null
     }
     val place = File(Store.root(context), path.orEmpty())
@@ -247,15 +313,18 @@ internal class Paper(
   private fun into(to: File, part: File): String? {
     val isSame = to.name == file.name
     val old = unsaved
-    if (old != null) Store.put(from = part, to = old.file)
+    if (old != null) {
+      Store.put(from = part, to = old.file)
+      held = going
+    }
     Store.put(from = old?.file ?: part, to = to)
     drop()
-    goesOn(to)
+    goesOn(to, going)
     return if (isSame) null else to.name
   }
 
-  /** Goes on in the file that it's in now. */
-  fun goesOn(to: File) {
+  /** Goes on in the file that it's in now: the one that was held, unless it's said which. */
+  fun goesOn(to: File, print: PdfFingerprint? = held) {
     if (isFresh) {
       blank = file
       isFresh = false
@@ -265,6 +334,10 @@ internal class Paper(
     file = to
     size = to.length()
     changed = to.lastModified()
+    if (print == null) return
+    journal?.placed(path.orEmpty(), print, by = this) {
+      to.parentFile?.let(Store::settleNames)
+    }
   }
 
   /** Lets go of it. */

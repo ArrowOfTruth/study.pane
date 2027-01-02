@@ -184,7 +184,10 @@ def commands(asked: Asked, options: list[str], *, just: bool = False) -> list[li
             rounds = [n for n in its if n.isdigit()]
             named = kinds.names(folder) if not its else set(its) - set(rounds)
             own = set(kinds.SEVERAL['integration/syncing/sync'])
-            if rounds or named & own:
+            steps = {'app.every.step'}
+            if named & steps:
+                out.append([sys.executable, str(HELPERS / 'sync.py'), 'every', 'step'])
+            if rounds or named & (own - steps):
                 out.append([sys.executable, str(HELPERS / 'sync.py'), *rounds])
             node += [f'{folder}/{n}' for n in sorted(named - own)]
         elif part == 'android':

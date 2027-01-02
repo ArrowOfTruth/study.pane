@@ -16,6 +16,7 @@ import study.pane.app.Kept
 import study.pane.app.Note
 import study.pane.app.Paper
 import study.pane.app.Rules
+import study.pane.app.Sample
 import study.pane.app.Store
 import study.pane.app.Sync
 import study.pane.app.Unsaved
@@ -275,6 +276,10 @@ internal class Phone(name: String, folder: File, disk: Disk, cloud: Cloud) : Dev
   override fun kind(path: String): String {
     val kind = Rules.kind(path)
     return if (Rules.yours(path)) "up" else kind ?: "never"
+  }
+
+  override fun sample(file: File) {
+    Sample.does(file)
   }
 
   private companion object {

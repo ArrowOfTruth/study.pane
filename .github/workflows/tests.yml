@@ -197,6 +197,11 @@ jobs:
         env:
           PANE_AWAY: '${{ runner.temp }}/away'
         run: python3 tests/run.py integration syncing "${GITHUB_RUN_NUMBER}000" 300 # other rounds each time
+      - name: look for anything lost once the app's syncing is ended at every step and started again
+        if: ${{ !cancelled() }} # both are told at once
+        env:
+          PANE_AWAY: '${{ runner.temp }}/away'
+        run: python3 tests/run.py integration syncing app.every.step
 
   smoke: # beside the other tests on a tablet, which take longer. When this fails, nothing is kept, marked as tested, or released
     name: 'Android: install the app, update the released version to it, uninstall it'

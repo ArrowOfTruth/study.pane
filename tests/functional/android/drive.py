@@ -141,6 +141,8 @@ class Microsoft:
         self.cut = False  # no connection
         self.github = {}  # what GitHub has: { its name: what's in it }
         self.meanwhile = None  # done right after an upload has begun
+        # the request that Android ends the app at, as (how, where it starts, whether it's done)
+        self.ends: tuple[str, str, bool] | None = None
         self.live, self.lines, self.heard = (
             False,
             [],
@@ -184,6 +186,13 @@ class Microsoft:
                     self.close_connection = True  # a connection that was open already ends too
                     return None
                 me.asked.append((self.command, path))
+                if me.ends and self.command == me.ends[0] and path.startswith(me.ends[1]):
+                    is_done, me.ends = me.ends[2], None
+                    sh(f'am force-stop {APP}')
+                    self.close_connection = True
+                    if not is_done:
+                        return None  # it never arrived
+                    # from here on OneDrive does it, and nobody is there to hear the answer
                 if path in ('/version.json', '/study.pane.apk'):
                     return (
                         self.answer(200, me.github[path[1:]])
@@ -1509,6 +1518,54 @@ def syncs() -> None:
         assert not sh(
             f'find {ROOT} /data/data/{APP}/cache -name "*.part" -o -name "*.tmp"'
         ).strip(), 'a half file was left'
+        assert not m.wrong, m.wrong
+
+
+def ends_at_requests() -> None:
+    """Check that nothing is lost when Android ends the app while it asks OneDrive for something.
+
+    Each request of a file that goes up or comes down, ended before it arrives and once it's done.
+    That's a sample on a real Android: every step is tried without one (EveryStep.kt).
+    """
+    up, piece, down = ('POST', '/me/drive/items/'), ('PUT', '/up/'), ('GET', '/file/')
+    with Microsoft(cloud()) as m:
+        drive()
+        m.sign_in()
+        says('just now')
+        until(settled, 'the first sync')
+        before = m.files()
+        for n, (how, where) in enumerate((up, piece, down)):
+            for is_done in (False, True):
+                what = f'{how} {where}, {"done" if is_done else "never arrived"}'
+                theirs = None
+                if how == 'GET':
+                    theirs = paper(title=f'NEWER {is_done}')
+                    m.ends = (how, where, is_done)
+                    m.put(VID2, theirs)
+                    drive()
+                else:
+                    opened()
+                    y = 450 + 90 * n + 45 * is_done
+                    pen(('p=0.5', (300, y), (700, y)))
+                    m.ends = (how, where, is_done)
+                    leave()
+                until(lambda: m.ends is None, f'the request: {what}', 60)
+                mine = local()
+                drive()
+                until(
+                    lambda mine=mine, theirs=theirs: (
+                        settled()
+                        and local() == m.get(WKSHT) == mine
+                        and local(VID2) == m.get(VID2)
+                        and theirs in (None, local(VID2))
+                    ),
+                    f'both sides the same after: {what}',
+                    60,
+                )
+                assert 'Choose: ' not in screen(), f'{what}: it asks, though one side changed'
+                assert m.files().keys() == before.keys(), f'{what}: {sorted(m.files())}'
+                assert sorted(here()) == sorted(before), f'{what}: {sorted(here())}'
+        assert stamps(saved()) == 4, 'a line of the four is missing'
         assert not m.wrong, m.wrong
 
 

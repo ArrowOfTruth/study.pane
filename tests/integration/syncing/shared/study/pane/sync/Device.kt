@@ -1,5 +1,7 @@
 package study.pane.sync
 
+import java.io.File
+
 /**
  * One device with the app on it.
  *
@@ -26,6 +28,9 @@ internal interface Device : Hand, Judge {
 
   /** Gives those that couldn't get into their place yet. */
   fun unsaved(): Map<String, String>
+
+  /** Calls what the finder of steps is tried on (Stepped). */
+  fun sample(file: File)
 
   /** The two versions you're asked about, by their check values. */
   data class Question(val here: String, val there: String)

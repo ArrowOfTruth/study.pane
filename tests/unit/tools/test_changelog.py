@@ -1,7 +1,9 @@
 """Tests of tools/release/changelog.py, and of what the notes of a release say (package.py)."""
 
 import functools
+import os
 from typing import override
+from unittest import mock
 
 import changelog
 import package
@@ -111,23 +113,38 @@ class Changelog(Commits):
         self.assertEqual(changelog.wrong(), '')
 
     def test_both_sides_of_a_merge_changed_it(self) -> None:
-        """Git doesn't stop at it, and its program then writes what both sides did."""
+        """Git doesn't stop at it, and its program then writes what both sides did.
+
+        Git puts this side's lines first, and the program the newer side's. So the times are given:
+        in one second, or by how fast the computer is, what Git made could be right by chance.
+        """
         its = (PANE / '.gitattributes').read_text(encoding='utf-8')
         changelog.main([])
         self.commit('docs: the changelog', **{'.gitattributes': its})
-        for branch, words in (('work', 'one kite'), ('main', 'other tides')):
-            self.git('switch', '-q', *(['-c'] if branch == 'work' else []), branch)
+        self.git('branch', 'before')
+        for work, main, is_right in ((1, 2, False), (2, 1, True)):  # at which hour each was made
+            with self.subTest(work=work, main=main):
+                self.changes('work', 'one kite', work)
+                self.changes('main', 'other tides', main)
+                self.git('switch', '-q', 'work')
+                # it would stop at a conflict
+                self.git('merge', '-q', 'main', '-m', 'chore: bring in main')
+                self.assertEqual(changelog.wrong() == '', is_right, 'what Git put together')
+                changelog.main([])
+                said = changelog.FILE.read_text(encoding='utf-8')
+                self.assertIn('- One kite\n', said)
+                self.assertIn('- Other tides\n', said)
+                self.assertEqual(changelog.wrong(), '')
+                self.git('restore', 'changelog.md')
+
+    def changes(self, branch: str, words: str, hour: int) -> None:
+        """Begin a branch anew with a change and its changelog, both made at this hour."""
+        self.git('switch', '-q', '-C', branch, 'before')
+        when = f'2026-12-03T{hour:02}:00:00+0000'
+        with mock.patch.dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when):
             self.commit(f'feat: {words}')
             changelog.main([])
             self.commit('docs: the changelog')
-        self.git('switch', '-q', 'work')
-        self.git('merge', '-q', 'main', '-m', 'chore: bring in main')  # it stops at a conflict
-        self.assertIn('A program writes it', changelog.wrong(), 'what Git put together')
-        changelog.main([])
-        said = changelog.FILE.read_text(encoding='utf-8')
-        self.assertIn('- One kite\n', said)
-        self.assertIn('- Other tides\n', said)
-        self.assertEqual(changelog.wrong(), '')
 
     def test_before_the_first_release(self) -> None:
         """With no release yet there's nothing to compare with."""
