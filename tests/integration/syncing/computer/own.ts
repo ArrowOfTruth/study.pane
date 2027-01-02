@@ -1,19 +1,22 @@
 // Several computers that do things and sync at random, each with its own files
 // of progress (apps/windows/progress.ts, syncing/cloud.ts), and a OneDrive in
-// memory where those files go away, or are older ones again. Everything that
-// any of them did has to be everywhere in the end.
+// memory where those files go away, or are older ones again. Two can have the
+// same name, and so the same file. Everything that any of them did has to be
+// everywhere in the end.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {readOwn, sure, wordsOf} from '../../../../apps/shared/rules/sure.ts';
 import type {ProgressFile} from '../../../../apps/shared/rules/rules.ts';
-import {Progress, isOwn} from '../../../../apps/windows/progress.ts';
+import {Progress, isOwn, weigh} from '../../../../apps/windows/progress.ts';
 import {Cloud, Trouble} from '../../../../apps/windows/syncing/cloud.ts';
 import {Fake, random} from './fuzz.ts';
 
 const T = 'T'; // the courses' folder there
 const COURSE = 'kite.101';
 const AT = 'study.pane/cloud.sync/progress';
+/** Two computers that Windows gave one name, and a third. */
+const TWINS = ['MY-PC', 'MY-PC', 'laptop'];
 const didIn = (text: string) =>
   readOwn<ProgressFile>(text)
     .log.map(x => x.id)
@@ -68,6 +71,7 @@ class Computer {
       drive: this.drive,
       where: T,
       its: isOwn(this.name),
+      weigh,
       first,
     });
     c.quick = true;
@@ -94,8 +98,15 @@ class Computer {
   async does(id: string) {
     const p = sure(this.progress, 'the pane is open');
     p.record(COURSE, {id, start: '2027-02-02', seconds: 60});
-    const wrong = await p.save();
-    if (wrong.length) throw new Error(wrong.join(','));
+    // what couldn't be written waits, such as while the syncing has it open
+    for (let n = 0; ; n++) {
+      const wrong = await p.save();
+      if (!wrong.length) return;
+      if (n > 200) throw new Error(wrong.join(','));
+      await new Promise(resolve => {
+        setTimeout(resolve, 10);
+      });
+    }
   }
   /** isFilling: and the folder isn't full yet after it. */
   async sync({isFilling = false} = {}) {
@@ -153,6 +164,16 @@ async function round(
       story.push(`older: ${p} ${didIn(String(old)).join('+')}`);
     }
   };
+  /** You do something there. It's on its way to the file when this is over. */
+  const does = async (i: number) => {
+    const c = sure(all[i]);
+    if (!c.progress) return;
+    const id = `${i}.${did.length}`;
+    did.push(id);
+    story.push(`${i} does ${id}`);
+    await c.does(id);
+  };
+  const going: Array<Promise<void>> = [];
   /** Whether it went well, with nothing in its way at the end. */
   const sync = async (c: Computer, i: number) => {
     try {
@@ -166,20 +187,23 @@ async function round(
     }
   };
   try {
-    for (let n = 0; n < 60; n++) {
+    for (let n = 0; n < 40; n++) {
       const i = Math.floor(rnd() * all.length);
       const c = sure(all[i]);
       const what = rnd();
       if (what < 0.35) {
-        if (!c.progress) continue;
-        const id = `${i}.${n}`;
-        await c.does(id);
-        did.push(id);
-        story.push(`${i} does ${id}`);
+        await does(i);
       } else if (what < 0.8) {
         drive.trouble = rnd() < 0.3 ? 0.08 : 0;
-        drive.between = rnd() < 0.4 ? meddle : null;
+        const other = Math.floor(rnd() * all.length);
+        drive.between =
+          rnd() < 0.3
+            ? meddle
+            : rnd() < 0.6
+              ? () => going.push(does(rnd() < 0.5 ? i : other))
+              : null;
         await sync(c, i);
+        await Promise.all(going.splice(0));
         drive.trouble = 0;
         drive.between = null;
       } else if (what < 0.92) {
@@ -189,19 +213,21 @@ async function round(
       } else if (c.progress && (await sync(c, i))) {
         // only OneDrive has it now: what's taken away there just then is gone
         c.wipe();
-        await c.sync();
+        while (!c.progress) await sync(c, i);
         story.push(`${i} is set up again`);
       }
     }
+    story.push('at the end');
     // everyone syncs until nothing is left to do
     let ups = 0;
     for (let turn = 0; ; turn++) {
       const before = drive.ups;
       let isCalm = true;
       for (const [i, c] of all.entries()) {
-        const {came, went, asks} = await c.sync();
-        story.push(`at the end ${i}: ${came} came, ${went} went`);
-        if (came || went || asks.length) isCalm = false;
+        const had = drive.ups;
+        if (!(await sync(c, i)) || c.cloud.came || drive.ups > had) {
+          isCalm = false;
+        }
       }
       ups += drive.ups - before;
       if (isCalm) break;
@@ -222,12 +248,12 @@ async function round(
   }
 }
 
-export {AT, COURSE, Computer, OneDrive, T, round};
+export {AT, COURSE, Computer, OneDrive, T, TWINS, round};
 if (import.meta.main) {
   const [first = 0, count = 100] = process.argv.slice(2).map(Number);
   let most = 0;
   for (let i = first; i < first + count; i++) {
-    most = Math.max(most, await round(i));
+    most = Math.max(most, await round(i), await round(i, TWINS));
   }
   console.log(`${count} rounds, at most ${most} uploads at the end of one`);
 }

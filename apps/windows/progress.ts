@@ -70,27 +70,86 @@ function isOwn(computer: string) {
   };
 }
 
+/** Whether all of a is in b too: each of its fields, and of its lines. */
+function isIn(a: unknown, b: unknown): boolean {
+  if (hasFields(a) && hasFields(b)) {
+    return Object.entries(a).every(([k, v]) => isIn(v, b[k]));
+  }
+  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+  const all = new Set(b.map(x => JSON.stringify(x)));
+  return a.every(x => all.has(JSON.stringify(x)));
+}
 /**
- * One device's own file from two versions of it, a and b, as text. at: its place
- * in the courses' folder. Null when it isn't such a file, or when they can't be
- * joined: one makes no sense, or a newer version of the pane wrote it.
+ * Whether b has every field that a has, whatever is in it. A newer choice,
+ * or a newer text of a note, can have fewer in these.
  */
-function joined(at: string, a: string, b: string) {
+const hasAll = (a: unknown, b: unknown): boolean =>
+  !hasFields(a) ||
+  !hasFields(b) ||
+  Object.entries(a).every(
+    ([k, v]) =>
+      ['is', 'parts', 'saw'].includes(k) || (k in b && hasAll(v, b[k])),
+  );
+
+/**
+ * One device's own file from one version of it, or from two, as text: always the
+ * same for the same. at: its place in the courses' folder. Null when it isn't
+ * such a file, or when something in one would be lost: it makes no sense, or a
+ * newer version of the pane wrote it, also if only a field says so.
+ */
+function asOne(at: string, versions: readonly string[]) {
   const [, me, name] = placed(at);
   if (!me || !name) return null;
   const kinds = Object.values(YOURS);
   const kind =
     kinds.find(k => k.ext && name.endsWith(k.ext)) ??
     sure(kinds.find(k => !k.ext));
-  const mine = fs.readFileSync(a, 'utf8');
-  const other = fs.readFileSync(b, 'utf8');
   try {
-    const d = kind.parse(mine);
-    kind.both(d, kind.parse(other), me);
-    return said(kind, d);
+    const all = versions.map(text => {
+      const d = kind.parse(text);
+      kind.both(d, kind.parse(text), me);
+      const {version: _, ...was} = readOwn<{version?: number}>(text);
+      if (!isIn(was, JSON.parse(said(kind, d)))) {
+        throw new Error('not all of it');
+      }
+      return d;
+    });
+    const d = sure(all[0]);
+    for (const other of all.slice(1)) kind.both(d, other, me);
+    const text = said(kind, d);
+    const isWhole = versions.every(v =>
+      hasAll(JSON.parse(v), JSON.parse(text)),
+    );
+    return isWhole ? text : null;
   } catch {
     return null;
   }
+}
+/** One device's own file from two of them, a and b, as for asOne(). */
+const joined = (at: string, a: string, b: string) =>
+  asOne(
+    at,
+    [a, b].map(f => fs.readFileSync(f, 'utf8')),
+  );
+
+/**
+ * What to have of one device's own file, of the one here and another version of
+ * it. 'here': nothing in the other one is missing here, so it's an older one. If
+ * there is, another computer with the same name wrote it, and then it's the text
+ * of both together. Null when nobody can tell (asOne).
+ *   On every computer it comes to the same, or they'd never agree: where neither
+ * has anything more than the other, one of the two counts, whoever asks.
+ */
+function weigh(at: string, here: string, other: string) {
+  const mine = fs.readFileSync(here, 'utf8');
+  const its = fs.readFileSync(other, 'utf8');
+  const all = asOne(at, [mine, its]);
+  if (all === null) return null;
+  const isAll = all === asOne(at, [mine]);
+  if (asOne(at, [its, mine]) === asOne(at, [its]) && (!isAll || its > mine)) {
+    return {text: its};
+  }
+  return isAll ? 'here' : {text: all};
 }
 
 /** ms between two tries with a file that's held: twice as long each time. */
@@ -803,4 +862,4 @@ class Progress {
   }
 }
 
-export {Progress, isOwn, joined};
+export {Progress, isOwn, joined, weigh};

@@ -4,8 +4,17 @@
 // OneDrive in memory. computer/own.ts does it at random.
 import test from 'node:test';
 import type {TestContext} from 'node:test';
+import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 import {assert, folder, fs, path} from '../../helpers/unit.kit.ts';
-import {AT, COURSE, Computer, OneDrive, T, round} from './computer/own.ts';
+import {
+  AT,
+  COURSE,
+  Computer,
+  OneDrive,
+  T,
+  TWINS,
+  round,
+} from './computer/own.ts';
 
 const ME = 'MY-PC';
 const MINE = `${AT}/devices/my.pc/${COURSE}.json`;
@@ -101,20 +110,168 @@ void test('set up again over a folder with an older one of its own: the newer on
   );
 });
 
-void test('a new one with next to nothing in it never goes over a full one in OneDrive: you are asked', async t => {
-  const {drive, pc, now} = await two(t);
+void test('a new one with next to nothing in it never goes over a full one in OneDrive: both count', async t => {
+  const {drive, pc} = await two(t);
   // what was known is gone, and so was the file when the pane wrote the next
-  fs.rmSync(pc.at(MINE));
-  fs.rmSync(path.join(pc.dir, 'keep'), {recursive: true});
-  pc.starts();
-  await pc.does('c');
-  for (let n = 0; n < 2; n++) {
-    assert.deepEqual(await pc.sync(), {came: 0, went: 0, asks: [MINE]});
+  const isNew = async (id?: string) => {
+    fs.rmSync(pc.at(MINE));
+    fs.rmSync(path.join(pc.dir, 'keep'), {recursive: true});
+    pc.starts();
+    if (id) await pc.does(id);
+  };
+  await isNew('c');
+  const only = pc.text(MINE);
+  assert.deepEqual(await pc.sync(), {came: 1, went: 1, asks: []});
+  assert.deepEqual(pc.did(), ['a', 'b', 'c']);
+  assert.deepEqual(drive.did(MINE), ['a', 'b', 'c']);
+  assert.deepEqual(
+    pc.cloud.copies().map(c => fs.readFileSync(c.file, 'utf8')),
+    [only],
+    'a copy of what was here stays',
+  );
+  // and one with nothing in it at all is the full one right after
+  await isNew();
+  const {items: _, log: __, ...none} = readOwn<Record<string, unknown>>(only);
+  fs.writeFileSync(pc.at(MINE), JSON.stringify({...none, items: {}, log: []}));
+  assert.deepEqual(await pc.sync(), {came: 1, went: 0, asks: []});
+  assert.deepEqual(pc.did(), ['a', 'b', 'c']);
+});
+
+void test("one in OneDrive that can't be read never takes the place of the one here, nor goes unasked", async t => {
+  for (const bad of [
+    '',
+    '{"items":{"a',
+    '{"version":99,"items":{},"log":[]}',
+  ]) {
+    const {drive, pc, now} = await two(t);
+    drive.put(`${T}/${MINE}`, Buffer.from(bad), 1.8e12);
+    for (let n = 0; n < 2; n++) {
+      assert.deepEqual(await pc.sync(), {came: 0, went: 0, asks: [MINE]});
+      assert.equal(pc.text(MINE), now);
+      assert.equal(drive.text(MINE), bad);
+    }
+    const q = sure(pc.cloud.state.asks[MINE]);
+    assert.ok(pc.cloud.choose(MINE, 'mine', q.here, q.there));
+    await pc.sync();
     assert.equal(drive.text(MINE), now);
-    assert.deepEqual(pc.did(), ['c']);
+  }
+});
+
+/** Two computers of one name that both did something since they were the same. */
+async function twins(t: TestContext) {
+  const {drive, pc} = await two(t);
+  const other = new Computer(folder(t), ME, drive);
+  await other.sync();
+  await other.does('o');
+  await other.sync();
+  await pc.does('p');
+  return {drive, pc, other};
+}
+const ALL = ['a', 'b', 'o', 'p'];
+
+void test('two computers of one name: each gets what the other did, and then they rest', async t => {
+  const {drive, pc, other} = await twins(t);
+  const was = drive.ups;
+  for (let n = 0; n < 4; n++) {
+    await pc.sync();
+    await other.sync();
+  }
+  for (const c of [pc, other]) assert.deepEqual(c.did(), ALL);
+  assert.deepEqual(drive.did(MINE), ALL);
+  assert.equal(drive.ups - was, 1);
+});
+
+void test('the pane is ended at any step between fetching, putting together, and sending: nothing is lost', async t => {
+  const names = ['copyFileSync', 'renameSync', 'writeFileSync'] as const;
+  for (const isAfter of [false, true]) {
+    for (let at = 1; ; at++) {
+      const {drive, pc, other} = await twins(t);
+      let n = 0;
+      const step = () => {
+        if (++n === at) throw new Error('ended');
+      };
+      for (const name of names) {
+        const real = fs[name];
+        t.mock.method(fs, name, (...a: unknown[]) => {
+          if (!isAfter) step();
+          const its: unknown = Reflect.apply(real, fs, a);
+          if (isAfter) step();
+          return its;
+        });
+      }
+      // oxlint-disable-next-line typescript/require-await -- it stands for one that waits
+      t.mock.method(drive, 'turn', async () => {
+        step();
+      });
+      let isEnded = false;
+      try {
+        await pc.sync();
+      } catch (e) {
+        isEnded = String(e).includes('ended');
+      }
+      t.mock.restoreAll();
+      pc.starts();
+      // whatever it had got to, each has all of its own, and OneDrive the rest
+      assert.ok(
+        ['a', 'b', 'p'].every(id => pc.did().includes(id)),
+        `${at}`,
+      );
+      assert.ok(['a', 'b', 'o'].every(id => drive.did(MINE).includes(id)));
+      for (const c of [pc, other, pc, other]) await c.sync();
+      for (const c of [pc, other]) assert.deepEqual(c.did(), ALL, `${at}`);
+      assert.deepEqual(drive.did(MINE), ALL, `${at}`);
+      if (!isEnded && n < at) {
+        assert.ok(at > 8, `there were only ${n} steps`);
+        break;
+      }
+    }
+  }
+});
+
+void test('only what was compared goes over the one in OneDrive: another one that is here right after is compared first', async t => {
+  const {drive, pc, before} = await two(t);
+  drive.put(`${T}/${MINE}`, Buffer.from(before), 1.8e12);
+  const real = sure(pc.cloud.weigh);
+  let n = 0;
+  const weigh: typeof real = (...a) => {
+    const its = real(...a);
+    if (n++ === 0) {
+      assert.equal(its, 'here');
+      fs.writeFileSync(pc.at(MINE), '{"cut of');
+    }
+    return its;
+  };
+  Object.assign(pc.cloud, {weigh});
+  assert.deepEqual((await pc.sync()).asks, [MINE]);
+  assert.equal(n, 2);
+  assert.equal(drive.text(MINE), before);
+});
+
+void test('what is saved in between goes up with the rest, at any moment', async t => {
+  // asked for in OneDrive, one after the other, before and after each answer
+  for (let at = 1; at <= 12; at++) {
+    const {drive, pc, other} = await twins(t);
+    let n = 0;
+    const going: Array<Promise<void>> = [];
+    // oxlint-disable-next-line typescript/require-await -- it stands for one that waits
+    t.mock.method(drive, 'turn', async () => {
+      if (++n === at) going.push(pc.does('q'));
+    });
+    await pc.sync();
+    if (n < at) going.push(pc.does('q'));
+    await Promise.all(going);
+    t.mock.restoreAll();
+    for (const c of [pc, other, pc, other]) await c.sync();
+    const all = [...ALL, 'q'];
+    for (const c of [pc, other]) assert.deepEqual(c.did(), all, `${at}`);
+    assert.deepEqual(drive.did(MINE), all, `${at}`);
   }
 });
 
 void test('at random: several computers, whose files go in OneDrive, or are older ones again, and some are set up anew', async () => {
   for (let i = 0; i < 12; i++) await round((Date.now() % 1e6) + i);
+});
+
+void test('at random: two of them have one name. They rest, and everything that either did is everywhere', async () => {
+  for (let i = 0; i < 12; i++) await round((Date.now() % 1e6) + i, TWINS);
 });

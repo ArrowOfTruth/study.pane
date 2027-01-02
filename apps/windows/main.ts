@@ -48,7 +48,7 @@ import {load as mapOf} from './maps.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
-import {Progress, isOwn} from './progress.ts';
+import {Progress, isOwn, weigh} from './progress.ts';
 import * as snapshot from './snapshot.ts';
 import {Syncing} from './syncing/syncing.ts';
 import {REPO, Update} from './update.ts';
@@ -205,6 +205,7 @@ const makeSyncing = (
     near: beside,
     rules: {
       its: isOwn(me),
+      weigh,
       made: p =>
         p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`),
     },

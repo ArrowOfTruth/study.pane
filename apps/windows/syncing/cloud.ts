@@ -71,9 +71,19 @@ interface State {
 }
 /** What's to be done, and for which files. */
 type Todo = Record<'up' | 'down' | 'drop' | 'remove', string[]>;
+/**
+ * Of one of its own files, the one here, or the text to have in it, from that
+ * and another version of it. Null when nobody can tell.
+ */
+type Weigh = (
+  p: string,
+  here: string,
+  other: string,
+) => 'here' | {readonly text: string} | null;
 /** What may differ from one use to another. The comment at Cloud says more. */
 export interface Rules {
   readonly its: (p: string) => boolean;
+  readonly weigh: Weigh | null;
   readonly made: (p: string) => boolean;
   readonly held: (p: string) => boolean;
   readonly kept: (p: string) => boolean;
@@ -277,7 +287,8 @@ class Over extends Error {
  * what's known and the replaced files. drive: OneDrive (onedrive.ts). where: the
  * folder there, from its top.
  *  its(path): whether this computer alone writes that file, so the one here
- *  counts (decide). made(path): whether it's made again anyway, so the newer one counts.
+ *  counts (decide). weigh: for when OneDrive has another one of those than the
+ *  last that both had (meets). made(path): whether it's made again anyway, so the newer one counts.
  *  near: another folder on this computer that may already have the files (the
  *  one OneDrive's own program keeps). It's only read, and a file from it counts
  *  only if it's exactly OneDrive's. first: this folder is being filled for the
@@ -294,6 +305,7 @@ class Cloud {
   readonly drive: Asked;
   readonly where: string;
   readonly its: Rules['its'];
+  readonly weigh: Rules['weigh'];
   readonly made: Rules['made'];
   readonly held: Rules['held'];
   readonly kept: Rules['kept'];
@@ -313,6 +325,8 @@ class Cloud {
   placed = '';
   /** Whether what went up, or away, may have names here that the disk hasn't. */
   isNamed = true;
+  /** Of its own, what was compared with OneDrive's: only that goes over it. */
+  met = new Map<string, string>();
   /** Whether to go again right away. */
   again = false;
   failed: string[] = [];
@@ -344,6 +358,7 @@ class Cloud {
     drive,
     where,
     its = () => false,
+    weigh = null,
     made = () => false,
     held = () => false,
     tell = () => {},
@@ -358,6 +373,7 @@ class Cloud {
     this.drive = drive;
     this.where = where;
     this.its = its;
+    this.weigh = weigh;
     this.made = made;
     this.held = held;
     this.tell = tell;
@@ -478,6 +494,9 @@ class Cloud {
     this.again = false;
     this.failed = [];
     this.waits = [];
+    this.quiet = [];
+    this.row = 0;
+    this.met = new Map();
     this.tell('Looking through your OneDrive.');
     if (!fs.existsSync(this.root)) {
       throw missing(this.root);
@@ -571,6 +590,11 @@ class Cloud {
         this.waits.push(p);
         continue;
       }
+      if (own && t && h !== null && a !== 'same' && th !== b && this.weigh) {
+        const now = await this.meets(p, t, this.weigh);
+        if (!now) continue;
+        a = now;
+      }
       if (a === 'ask' && s && t && this.made(p)) {
         a = s.mtimeMs >= t.time ? 'up' : 'down';
       } else if (a === 'ask' && s && t && h !== null) {
@@ -615,8 +639,6 @@ class Cloud {
     this.state.asks = asks;
     this.renamed(todo, was, there);
     this.write();
-    this.quiet = [];
-    this.row = 0;
     for (const its of [todo.up, todo.down]) {
       its.sort((a, b) => Number(this.last.has(a)) - Number(this.last.has(b)));
     }
@@ -975,6 +997,53 @@ class Cloud {
   }
 
   /**
+   * Its own, and OneDrive has another one than the last that both had. An older
+   * one that's back: this one goes up. What another computer with the same name
+   * did: nothing of either is lost, so both are put together here first, with a
+   * copy of what was here, and the next time through that goes up. Null: nothing
+   * more for now. A save that's on its way to the same place is done once more
+   * (whole.ts), with what's there by then.
+   */
+  async meets(p: string, t: Item, weigh: Weigh): Promise<'up' | 'ask' | null> {
+    const part = this.part();
+    const f = this.file(p);
+    try {
+      for (let n = 1; ; n++) {
+        const isHeard = await this.heard(p, async () =>
+          this.patient(async () =>
+            this.drive.download(t.id, part, () => this.stopped),
+          ),
+        );
+        if (!isHeard) return null;
+        if ((await hash(part)) === t.hash) break;
+        if (n === TRIES) {
+          this.failed.push(`${p} (came through damaged)`);
+          return null;
+        }
+      }
+      // from here on in one step, so nothing is saved in between
+      const now = fs.readFileSync(f);
+      const its = weigh(p, f, part);
+      if (!its) return 'ask';
+      if (its === 'here') {
+        this.met.set(p, new Quick().add(now).end());
+        return 'up';
+      }
+      whole(this.olderPlace(p), now);
+      whole(f, its.text);
+      this.came++;
+      this.again = true;
+    } catch (e) {
+      if (e instanceof Missing || codeOf(e) === 'ENOENT') this.again = true;
+      else if (busy(e)) this.waits.push(p);
+      else throw e;
+    } finally {
+      fs.rmSync(part, {force: true});
+    }
+    return null;
+  }
+
+  /**
    * Take one file up. OneDrive refuses it if its own changed since it was
    * looked at, and then the next time through sorts it out.
    */
@@ -985,6 +1054,10 @@ class Cloud {
       fs.copyFileSync(f, part); // it may be written on meanwhile
       const h = await hash(part);
       const size = fs.statSync(part).size;
+      if ((this.met.get(p) ?? h) !== h) {
+        this.again = true; // saved meanwhile
+        return;
+      }
       if (t && this.state.asks[p]) await this.theirs(p, t);
       const from = this.moves.get(p);
       const old = this.seen.get(from ?? '');

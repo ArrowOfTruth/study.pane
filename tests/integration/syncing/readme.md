@@ -29,6 +29,7 @@ These rules are around it, and the table doesn't hold either side to them.
 - A book or vid that's to be in OneDrive only isn't fetched, and goes from here once OneDrive has it.
 - After `ask`: what the pane makes for the tablet goes by which is newer, and for the rest you choose.
 - A file that was only renamed here is renamed in OneDrive.
+- Its own file, and OneDrive has another one than the last that both had: the two are compared first (`weigh` in `apps/windows/progress.ts`). An older one of its own is replaced. What another computer with the same name did is put together with what's here, with a copy of what was here. If nobody can tell, such as with one that's cut off or from a newer version, you choose.
 - While a new folder is filled for the first time, what isn't there never counts as removed, and no file counts as its own yet.
 
 **Only on the tablet** (`Rules.kind` and `Pass`):
