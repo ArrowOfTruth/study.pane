@@ -11,6 +11,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -55,6 +56,9 @@ internal class SyncTest : Answered() {
     Sync.job(Answers.Disk(folder.resolve("signed out").toFile()), done::countDown)
     check(done.await(20, TimeUnit.SECONDS)) { "it's still syncing" }
   }
+
+  /** One that a test started last still writes in the folder, which goes after the test. */
+  @AfterEach fun leaveNothingRunning() = over()
 
   @Test
   fun `what you wrote without a connection goes as soon as there's one, over what you chose`() {
