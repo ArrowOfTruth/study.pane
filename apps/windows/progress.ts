@@ -143,6 +143,11 @@ class Kept<D extends object, C, W> {
   joined: Record<string, W> = {};
   /** Whether that can be there: at the start one may be left. */
   isApart = true;
+  /**
+   * Whether the safe file is older than it should be: it couldn't be written, or
+   * taken away. A program can have it open.
+   */
+  isBehind = false;
   /** What was done since those, to put it with them if they don't get there. */
   since: Record<string, C[]> = {};
   /** How many changes there were, and how many of them the safe file had. */
@@ -160,6 +165,10 @@ class Kept<D extends object, C, W> {
   }
   get busy() {
     return Object.keys(this.waits).length > 0;
+  }
+  /** Whether a save has anything to do, also only with the safe file. */
+  get isDue() {
+    return this.busy || this.isBehind;
   }
   file(course: string) {
     return this.home.file(`${course}${this.kind.ext}`);
@@ -200,6 +209,7 @@ class Kept<D extends object, C, W> {
         this.waits[course] = parts;
         if (parts.length > 1) this.joined[course] = w;
       }
+      this.isBehind = !this.busy; // it couldn't be taken away
     } else {
       // the answers' until 2026.12.25: a line for each, and the last one can be
       // cut off
@@ -236,14 +246,29 @@ class Kept<D extends object, C, W> {
     if (Object.values(this.waits).every(all => all.length < 2)) {
       return {text, apart: ''};
     }
+    return {text, apart: this.besides(text)};
+  }
+  /** What goes beside the safe file, when this goes in it. */
+  private besides(text: string) {
     let before = '';
     try {
       before = fs.readFileSync(this.safe, 'utf8');
     } catch {
       /* there's none yet */
     }
-    const apart: Apart<W> = {before, of: text, parts: this.waits};
-    return {text, apart: JSON.stringify(apart)};
+    const its: Apart<W> = {before, of: text, parts: this.waits};
+    return JSON.stringify(its);
+  }
+  /**
+   * The safe file couldn't be written, or taken away. The files get what waits
+   * all the same, and after that the old one would put an older text under a note
+   * at the next start. So what should be in it goes beside it, and counts for just
+   * the one that's there now.
+   */
+  private instead() {
+    this.isBehind = true;
+    this.isApart = true;
+    return this.besides(this.said()?.text ?? '{}');
   }
   /** Put a change with what waits, but never in a part that's on its way. */
   private add(course: string, change: C) {
@@ -298,43 +323,57 @@ class Kept<D extends object, C, W> {
    */
   private async safes(): Promise<void> {
     const {made, left} = this;
-    const its = this.said();
-    if (!its) {
-      this.noSafe();
-      return;
-    }
     let isOld = false;
     const still = (text: string) => () => {
       // the pane closed meanwhile, and wrote all of it then
       isOld ||= left !== this.left;
       return isOld ? null : text;
     };
-    if (its.apart) {
-      this.isApart = true;
-      await wholeLater(this.apart, still(its.apart));
+    try {
+      const its = this.said();
+      if (its?.apart) {
+        this.isApart = true;
+        await wholeLater(this.apart, still(its.apart));
+      }
+      if (its) await wholeLater(this.safe, still(its.text));
+      else this.noSafe();
+      if (!isOld) {
+        if (its) this.had = Math.max(this.had, made);
+        if (its && !its.apart) this.noApart();
+        this.isBehind = false;
+        return;
+      }
+    } catch (e) {
+      await wholeLater(this.apart, still(this.instead())).catch(() => {});
+      throw e;
     }
-    await wholeLater(this.safe, still(its.text));
-    if (isOld) {
-      await this.safes();
-      return;
-    }
-    this.had = Math.max(this.had, made);
-    if (!its.apart) this.noApart();
+    // what the pane wrote then can have failed, and this is said to be kept
+    await this.safes();
   }
   /** The same before the next line runs. */
   private safeNow() {
-    const its = this.said();
-    if (!its) {
-      this.noSafe();
-      return;
+    try {
+      const its = this.said();
+      if (its?.apart) {
+        this.isApart = true;
+        whole(this.apart, its.apart);
+      }
+      if (its) {
+        whole(this.safe, its.text);
+        this.had = this.made;
+        if (!its.apart) this.noApart();
+      } else {
+        this.noSafe();
+      }
+      this.isBehind = false;
+    } catch (e) {
+      try {
+        whole(this.apart, this.instead());
+      } catch {
+        /* then a note can be there twice, if the pane ends before it can be */
+      }
+      throw e;
     }
-    if (its.apart) {
-      this.isApart = true;
-      whole(this.apart, its.apart);
-    }
-    whole(this.safe, its.text);
-    this.had = this.made;
-    if (!its.apart) this.noApart();
   }
   private noSafe() {
     away(this.safe);
@@ -450,7 +489,7 @@ class Kept<D extends object, C, W> {
    */
   saveNow() {
     const problems: string[] = [];
-    if (!this.busy) return problems;
+    if (!this.isDue) return problems;
     this.left++;
     try {
       // as in saves()
@@ -669,7 +708,7 @@ class Progress {
    * disk has the rest.
    */
   async save() {
-    const all = Object.values(this.kept).filter(k => k.busy);
+    const all = Object.values(this.kept).filter(k => k.isDue);
     return (await Promise.all(all.map(async k => k.save()))).flat();
   }
   /** The same before the next line runs: the pane closes, or Windows does. */

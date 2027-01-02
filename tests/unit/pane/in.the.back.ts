@@ -456,6 +456,7 @@ void test('however often it fails while you go on, what waits is one part, and i
       1,
     );
     assert.equal(p.kept.notes.waits[C]?.length, 1);
+    assert.deepEqual(p.kept.notes.joined, {}, 'so nothing is beside it');
   }
   assert.deepEqual(await disk.all(p.save()), []);
   assert.equal(typed(ended(t, d)), '5');
@@ -530,6 +531,101 @@ void test('ended at any step of keeping what came during a write, a note is ther
   assert.equal(typed(ended(t, d)), 'abc');
 });
 
+/** Another program has these open: nothing is put over them, or takes them away. */
+function holds(t: TestContext, ...files: string[]) {
+  const {renameSync, rmSync} = fs;
+  const look = (f: string) => {
+    if (files.includes(f)) throw error('EPERM');
+  };
+  const both = [
+    t.mock.method(fs, 'renameSync', (a: string, b: string) => {
+      look(b);
+      renameSync(a, b);
+    }),
+    t.mock.method(fs, 'rmSync', (f: string, o?: fs.RmOptions) => {
+      look(f);
+      rmSync(f, o);
+    }),
+  ];
+  return () => {
+    for (const m of both) m.mock.restore();
+  };
+}
+
+void test('a program has the file on this computer open while a note is saved: the note is there once, and the old file goes as soon as it can', async t => {
+  for (const how of ['saved again', 'closed', 'ended', 'ended at once']) {
+    for (const html of ['ab', '']) {
+      const d = folder(t);
+      const p = made(d);
+      const {notes: its} = p.kept;
+      assert.equal(await its.keep(C, note('a', 10)), '');
+      const close = holds(t, its.safe);
+      assert.match(await its.keep(C, note(html, 20, 10)), /EPERM/);
+      if (how !== 'ended at once') {
+        assert.match((await p.save()).join('\n'), /^notes\.json: /);
+        assert.ok(!its.busy && its.isDue, 'only that file is left');
+      }
+      const after = ended(t, d);
+      assert.equal(typed(after), html, `${how}: twice, or back again`);
+      close();
+      const one = how.startsWith('ended') ? after : p;
+      assert.ok(one.kept.notes.isDue);
+      assert.deepEqual(how === 'closed' ? p.saveNow() : await one.save(), []);
+      assert.ok(!one.kept.notes.isDue);
+      assert.equal(typed(one), html);
+      assert.deepEqual(fs.readdirSync(path.dirname(one.kept.notes.safe)), []);
+    }
+  }
+});
+
+void test('with what is beside it open too, the note is there once after the pane closed', async t => {
+  const d = folder(t);
+  const p = made(d);
+  const {notes: its} = p.kept;
+  await its.keep(C, note('a', 10));
+  const close = holds(t, its.safe, its.apart);
+  await its.keep(C, note('ab', 20, 10));
+  await p.save();
+  // ended right now it's twice, and never gone
+  assert.equal(typed(ended(t, d)), 'a<div><br></div>ab');
+  assert.equal(p.saveNow().length, 1, 'the pane says so');
+  close();
+  assert.deepEqual(p.saveNow(), []);
+  assert.deepEqual(fs.readdirSync(path.join(d, 'here')), []);
+  assert.equal(typed(ended(t, d)), 'ab');
+});
+
+void test('a program has it open as the pane closes, before what you typed last was kept: the note is there once at the next start', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const p = made(d);
+  const {notes: its} = p.kept;
+  await disk.all(its.keep(C, note('a', 10)));
+  const kept = its.keep(C, note('ab', 20, 10));
+  await disk.next('notes.json', true);
+  const close = holds(t, its.safe);
+  assert.equal(p.saveNow().length, 1, 'the pane says so');
+  allNow();
+  assert.equal(typed(ended(t, d)), 'ab');
+  close();
+  await disk.all(kept);
+});
+
+void test('the pane wrote everything meanwhile as it closes, and could not: a note is only called kept once it is', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const p = made(d);
+  const {notes: its} = p.kept;
+  const kept = its.keep(C, note('a', 10));
+  await disk.next('notes.json', true);
+  const close = holds(t, its.safe, its.file(C));
+  assert.equal(p.saveNow().length, 1);
+  allNow();
+  close();
+  assert.equal(await disk.all(kept), '');
+  assert.equal(typed(ended(t, d)), 'a');
+});
+
 // ---- at random
 
 const ROUNDS = Number(process.env['PANE_ROUNDS'] ?? 40);
@@ -559,9 +655,10 @@ async function round(t: TestContext, seed: number) {
     readonly was: Buffer | null;
   }
   const moves: Record<string, Move[]> = {[here]: [], [there]: []};
-  // Whether the last try to keep a note on this computer failed. Its course's
-  // file is written all the same, so then it can be ahead. If the power goes
-  // right then, an older text can be under the newer one: twice, never lost
+  // Whether the file on this computer that keeps the notes is old, and the one
+  // beside it that says so couldn't be written either. The course's file is
+  // written all the same. If the pane ends before the next try, an older text can
+  // be under the newer one: twice, never lost. That's all that's left
   let isBehind = false;
   const isHere = (f: string) => f.startsWith(path.join(here, 'notes.json'));
   const diskOf = (f: string) => sure(moves[f.startsWith(here) ? here : there]);
@@ -577,11 +674,15 @@ async function round(t: TestContext, seed: number) {
       }
       const was = read(b);
       renameSync(a, b);
-      if (b === path.join(here, 'notes.json')) isBehind = false;
+      if (isHere(b)) isBehind = false;
       diskOf(b).push({file: b, was});
     }),
     t.mock.method(fs, 'rmSync', (f: string, o?: fs.RmOptions) => {
       const was = f.endsWith('.tmp') ? null : read(f);
+      if (was && any() < 0.05) {
+        isBehind ||= f === path.join(here, 'notes.json');
+        throw error('EPERM');
+      }
       rmSync(f, o);
       if (was) diskOf(f).push({file: f, was});
     }),

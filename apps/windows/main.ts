@@ -893,7 +893,7 @@ function start() {
   const unsaved: Record<string, string[]> = {}; // for each kind, what went wrong the last time
   async function save(name?: string) {
     const now = Object.entries(progress.kept).filter(
-      ([k, x]) => (!name || k === name) && x.busy,
+      ([k, x]) => (!name || k === name) && x.isDue,
     );
     if (!now.length) return [];
     const over = Promise.all(
