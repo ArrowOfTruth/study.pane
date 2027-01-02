@@ -17,9 +17,16 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {readOwn, sure} from '../../../apps/shared/rules/sure.ts';
 
 const LONGEST = 60; // seconds for each step. All of it takes about 3
-const pane = path.resolve(sure(process.argv[2], "the packed pane's folder"));
+// By its long name, as an installed one's is: GitHub's temporary folder is in
+// RUNNER~1, and a page whose address has a ~ isn't taken for the pane's own
+// (ours, in main.ts)
+const pane = fs.realpathSync.native(
+  sure(process.argv[2], "the packed pane's folder"),
+);
 const exe = path.join(pane, 'study.pane.exe');
-const t = fs.mkdtempSync(path.join(os.tmpdir(), 'pane.packed.'));
+const t = fs.realpathSync.native(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'pane.packed.')),
+);
 const at = (...names: string[]) => path.join(t, ...names);
 const made = spawnSync(
   'python',
