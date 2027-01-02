@@ -40,7 +40,7 @@ internal class ColorDialog(activity: Activity, from: Int, private val then: (Int
     spectrum.addView(light, under)
     add(grid, gap = 14, high = px(284))
     add(spectrum, gap = 14, high = px(284))
-    numbers.addView(both, 0, LinearLayout.LayoutParams(px(56), px(38)))
+    numbers.lead(both, LinearLayout.LayoutParams(px(56), px(38)))
     add(numbers, gap = 14)
     look(::show)
     last()
