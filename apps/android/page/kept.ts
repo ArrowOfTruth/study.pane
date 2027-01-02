@@ -85,12 +85,6 @@ const after = (
       : change,
   ];
 };
-/** Whether this very change is in the file, also with other texts around it. */
-const isIn = (n: Note | undefined, {note}: NotesChange) =>
-  !!n &&
-  (notebook.pieces(n).some(x => x.at === note.at && x.html === note.html) ||
-    // an older version of the pane doesn't say which texts are in it
-    (n.at === note.at && n.html.startsWith(`${note.html}<div><br></div>`)));
 /**
  * Those that aren't in the file yet. The app can end, or a write be called
  * failed, just when they got there and before they're let go of: put there once
@@ -101,7 +95,8 @@ const notIn = (d: NotesFile, waits: readonly Waiting[]) =>
   waits.filter(
     (c, n) =>
       !waits.some(
-        (w, m) => m >= n && w.key === c.key && isIn(d.notes[w.key], w),
+        (w, m) =>
+          m >= n && w.key === c.key && notebook.isIn(d.notes[w.key], w.note),
       ),
   );
 /**

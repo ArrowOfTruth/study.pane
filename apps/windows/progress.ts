@@ -272,7 +272,9 @@ class Kept<D extends object, C, W> {
     const d =
       this.home.load(this.file(course), this.kind) ?? this.kind.blank(course);
     // what's in the file already isn't put in it twice (yours.ts, join)
-    for (const w of parts) this.kind.join(d, w, this.home.device);
+    for (const w of this.kind.left?.(d, parts) ?? parts) {
+      this.kind.join(d, w, this.home.device);
+    }
     return {...d, course};
   }
   /**

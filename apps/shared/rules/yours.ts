@@ -18,6 +18,8 @@
 //                      undefined at first. It can ask for the device, as join
 //   join(d, waits, me) put what waits in this device's file. me: the device.
 //                      Doing it twice is the same as once
+//   left(d, parts)     of what waits in several parts, in the order they came, what
+//                      still has to be put in the file. Without it, all of it
 //   both(d, other, me) put another version of this same device's file in it: it
 //                      was changed in two folders at once. Nothing you did in
 //                      either is lost. Twice is the same as once here too
@@ -40,6 +42,7 @@ export interface Kind<D, C, W> {
   readonly fits: (change: unknown) => change is C;
   readonly add: (waits: W | undefined, change: C, me?: string) => W;
   readonly join: (d: D, waits: W, me: string) => void;
+  readonly left?: (d: D, parts: readonly W[]) => readonly W[];
   readonly both: (d: D, other: D, me: string) => void;
   readonly mark: (d: D) => unknown;
 }

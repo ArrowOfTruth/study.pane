@@ -157,6 +157,14 @@ function seen(a: Note['saw'], b: Note['saw']) {
   }
   return out;
 }
+/** Whether all of this version is in the file, also with other texts around it. */
+const isIn = (n: Note | undefined, note: Note) =>
+  !!n &&
+  (pieces(note).every(x =>
+    pieces(n).some(y => y.at === x.at && y.html === x.html),
+  ) ||
+    // an older version of the pane doesn't say which texts are in it
+    (n.at === note.at && n.html.startsWith(`${note.html}${GAP}`)));
 /**
  * Put a version in this device's own file. `had`: the ones this page put there
  * before, or had from there. It takes the place of those, and of what was there
@@ -245,6 +253,19 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
       put(d, key, note, me, [had]);
     }
   },
+  // With a later one of a note in the file, the ones before it were there too:
+  // put there again, they'd give it another time
+  left: (d, parts) =>
+    parts.map((w, n) =>
+      Object.fromEntries(
+        Object.entries(w).filter(
+          ([key]) =>
+            !parts
+              .slice(n + 1)
+              .some(x => x[key] && isIn(d.notes[key], x[key][0])),
+        ),
+      ),
+    ),
   both: (d, other, me) => {
     for (const [key, note] of Object.entries(other.notes)) {
       const mine = d.notes[key];
@@ -526,6 +547,7 @@ export {
   parse,
   fits,
   put,
+  isIn,
   pieces,
   sum,
   news,

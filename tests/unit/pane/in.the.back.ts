@@ -530,6 +530,48 @@ void test('ended at any step of keeping what came during a write, a note is ther
   assert.equal(typed(ended(t, d)), 'abc');
 });
 
+void test('ended when every part of a note is in its file, the note is as it is there', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const p = made(d);
+  const {notes: its} = p.kept;
+  const file = `${C}.notes.json`;
+  await disk.all(its.keep(C, note('one', 20)));
+  // it's in the file, but its name can't be waited for, so it waits still. What
+  // comes meanwhile is a part of its own
+  const first = p.save();
+  (await disk.next(file, true)).go();
+  const name = await disk.next(file, false);
+  const more = its.keep(C, note('one, two', 30, 20));
+  name.go(error('EIO'));
+  await disk.all(first);
+  await disk.all(more);
+  assert.equal(its.waits[C]?.length, 2);
+  const over = p.save();
+  (await disk.next(file, true)).go();
+  await disk.next(file, false);
+  const now = ended(t, d);
+  const text = fs.readFileSync(
+    path.join(d, 'progress', 'devices', 'pc', file),
+    'utf8',
+  );
+  const was = sure(notes.parse(text).notes[K]);
+  assert.equal(was.html, 'one, two');
+  assert.deepEqual(now.kept.notes.own(C).notes[K], was, 'also its time');
+  // another device had it from there, and typed on
+  const other = new Progress(now.dir, 'tablet');
+  await disk.all(
+    other.kept.notes.keep(C, {
+      key: K,
+      note: {html: 'one, two, three', at: 40, saw: {pc: was.at}},
+    }),
+  );
+  await disk.all(other.save());
+  assert.deepEqual(await disk.all(now.save()), []);
+  assert.equal(typed(now), 'one, two, three');
+  await disk.all(over);
+});
+
 // ---- at random
 
 const ROUNDS = Number(process.env['PANE_ROUNDS'] ?? 40);
