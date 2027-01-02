@@ -15,6 +15,7 @@ Reason: it corrects what could be lost: a held note could be lost; what you type
 
 ### Fixed
 
+- backup: Say how many folders the nightly copy couldn't read
 - notes: A held note stays, whenever the page is opened or the clock is set
 - backup: Keep saying how many files the nightly copy misses while tonight's fails
 - backup: Say in Settings when there's no place for the nightly copy
