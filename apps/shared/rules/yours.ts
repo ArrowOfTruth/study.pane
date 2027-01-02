@@ -20,7 +20,7 @@
 //                      Doing it twice is the same as once
 //   left(d, parts)     of what waits in several parts, in the order they came, what
 //                      still has to be put in the file. Without it, all of it
-//   late(d, waits, was, me)  as join, for what was found only now: it's from
+//   late(d, parts, was, me)  join each part, for what was found only now: it's from
 //                      before what's in the file, but nobody here saw it. What was
 //                      has of it was in the file once, so that was seen.
 //                      Without it, join
@@ -53,7 +53,7 @@ export interface Kind<D, C, W> {
   readonly join: (d: D, waits: W, me: string) => void;
   readonly left?: (d: D, parts: readonly W[]) => readonly W[];
   readonly has?: (d: D, key: string) => Was[string];
-  readonly late?: (d: D, waits: W, was: Was, me: string) => void;
+  readonly late?: (d: D, parts: readonly W[], was: Was, me: string) => void;
   readonly both: (d: D, other: D, me: string) => void;
   readonly mark: (d: D) => unknown;
 }

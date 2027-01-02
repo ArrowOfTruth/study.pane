@@ -284,8 +284,20 @@ class Kept<D extends object, C, W> {
     } catch {
       /* there's no such folder yet */
     }
+    const isOne = (f: string) =>
+      f === name ||
+      (f.startsWith(name) && /^\.\d+$/.test(f.slice(name.length)));
+    for (const f of all.filter(x => x.endsWith('.parts'))) {
+      const of = f.slice(0, -'.parts'.length);
+      if (!isOne(of) || all.includes(of)) continue;
+      try {
+        away(path.join(folder, f)); // a crash left it, and it says nothing alone
+      } catch {
+        /* the next start */
+      }
+    }
     return all
-      .filter(f => f === name || /^\.\d+$/.test(f.replace(name, '')))
+      .filter(f => isOne(f))
       .map(f => Number(f.slice(name.length + 1)) || 1)
       .toSorted((a, b) => a - b);
   }
@@ -321,7 +333,9 @@ class Kept<D extends object, C, W> {
       try {
         const {course, line} = readOwn<{course: string; line: unknown}>(l);
         if (this.kind.fits(line)) {
-          out.waits[course] = [this.kind.add(out.waits[course]?.[0], line)];
+          out.waits[course] = [
+            this.kind.add(out.waits[course]?.[0], line, this.home.device),
+          ];
         }
       } catch {
         /* not a whole one */
@@ -580,10 +594,9 @@ class Kept<D extends object, C, W> {
    * just now. Only then does such a file go. Gives what's wrong.
    */
   private async takes() {
-    const problems: string[] = [];
+    // all of them first: a later one has the list of what was seen of this one
+    const problems = this.olds.flatMap(o => this.reads(o));
     for (const o of this.olds) {
-      const wrong = this.reads(o);
-      if (wrong) problems.push(...wrong);
       for (const course of Object.keys(o.its?.waits ?? {})) {
         try {
           await wholeLater(this.file(course), () => this.late(o, course));
@@ -605,10 +618,9 @@ class Kept<D extends object, C, W> {
   }
   /** The same before the next line runs. */
   private takesNow() {
-    const problems: string[] = [];
+    // all of them first: a later one has the list of what was seen of this one
+    const problems = this.olds.flatMap(o => this.reads(o));
     for (const o of this.olds) {
-      const wrong = this.reads(o);
-      if (wrong) problems.push(...wrong);
       for (const course of Object.keys(o.its?.waits ?? {})) {
         try {
           whole(this.file(course), sure(this.late(o, course)));
@@ -631,9 +643,9 @@ class Kept<D extends object, C, W> {
     }
     return problems;
   }
-  /** Read one of them, if it can be. Gives what to say when it can't. */
+  /** Read one of them, if it can be. Gives what to say if it can't. */
   private reads(o: Old<W>) {
-    if (o.its) return null;
+    if (o.its) return [];
     try {
       o.its = this.found(o.file) ?? {text: '', waits: {}, joined: {}, was: {}};
       for (const [course, its] of Object.entries(o.its.was)) {
@@ -643,10 +655,10 @@ class Kept<D extends object, C, W> {
         }
         this.was[course] = all;
       }
-      return null;
+      return [];
     } catch (e) {
       return Date.now() - this.began < SOONEST
-        ? null
+        ? []
         : [`${path.basename(o.file)}: ${wordsOf(e)}`];
     }
   }
@@ -657,10 +669,9 @@ class Kept<D extends object, C, W> {
     const d =
       this.home.load(this.file(course), this.kind) ?? this.kind.blank(course);
     const {late} = this.kind;
-    for (const w of parts) {
-      if (late) late(d, w, this.was[course] ?? {}, this.home.device);
-      else this.kind.join(d, w, this.home.device);
-    }
+    const left = this.kind.left?.(d, parts) ?? parts;
+    if (late) late(d, left, this.was[course] ?? {}, this.home.device);
+    else for (const w of left) this.kind.join(d, w, this.home.device);
     return said(this.kind, {...d, course});
   }
   private took(o: Old<W>, course: string) {

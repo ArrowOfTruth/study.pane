@@ -274,6 +274,45 @@ export const KIND: Kind<NotesFile, NotesChange, NotesWaiting> = {
         ),
       ),
     ),
+  has: (d, key) => {
+    const note = d.notes[key];
+    return note ? pieces(note).map(x => [x.at, sum(x.html)] as const) : [];
+  },
+  // No page has seen it, so it's there as one that came just now: what's typed on
+  // from what a page has now doesn't take its place
+  late: (d, parts, was, me) => {
+    const isSeen = (key: string, x: Piece) =>
+      !!was[key]?.some(([at, its]) => at === x.at && its === sum(x.html));
+    const all = parts.flatMap((w, n) =>
+      Object.entries(w).map(([key, one]) => ({key, n, one})),
+    );
+    for (const {key, n, one} of all) {
+      const [note, ...had] = one;
+      // with a later one of it seen, this one was too
+      const isOld = all.some(
+        x =>
+          x.key === key &&
+          x.n > n &&
+          pieces(x.one[0]).every(y => isSeen(key, y)),
+      );
+      if (isOld) continue;
+      const there = d.notes[key];
+      const since = Math.max(Date.now(), note.at, (there?.at ?? 0) + 1);
+      const left = pieces(note).filter(x => !isSeen(key, x));
+      // one that was made empty takes nothing away that was typed since
+      const isOver =
+        !!there &&
+        empty(note.html) &&
+        pieces(there).some(x => x.at !== had[0] && !empty(x.html));
+      if (!left.length || isOver) continue;
+      const its = noteOf(
+        left.map(x => ({...x, since})),
+        since,
+        note.saw,
+      );
+      put(d, key, its, me, [had]);
+    }
+  },
   both: (d, other, me) => {
     for (const [key, note] of Object.entries(other.notes)) {
       const mine = d.notes[key];
