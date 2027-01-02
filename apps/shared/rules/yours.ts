@@ -20,10 +20,15 @@
 //                      Doing it twice is the same as once
 //   left(d, parts)     of what waits in several parts, in the order they came, what
 //                      still has to be put in the file. Without it, all of it
-//   late(d, parts, was, me)  join each part, for what was found only now: it's from
-//                      before what's in the file, but nobody here saw it. What was
-//                      has of it was in the file once, so that was seen.
-//                      Without it, join
+//   late(parts, d, {was, since, me})  what waits in several parts, and was
+//                      found only now, as it can be joined from here on: nobody
+//                      here saw it yet. d: what shows now. What that or was has of
+//                      it, was seen. since: what it can't have seen itself, so
+//                      that stays. Without it, the parts as they are
+//   given(late, change, me)  what of that the page had been given that made this
+//                      change, as has() says it
+//   times(d, alone)    what came late is in d and not in alone. The rest gets the
+//                      time it has in alone: that's the one a page was given
 //   has(d, key)        what the file has of one of the things that wait, for was
 //   both(d, other, me) put another version of this same device's file in it: it
 //                      was changed in two folders at once. Nothing you did in
@@ -53,7 +58,17 @@ export interface Kind<D, C, W> {
   readonly join: (d: D, waits: W, me: string) => void;
   readonly left?: (d: D, parts: readonly W[]) => readonly W[];
   readonly has?: (d: D, key: string) => Was[string];
-  readonly late?: (d: D, parts: readonly W[], was: Was, me: string) => void;
+  readonly late?: (
+    parts: readonly W[],
+    d: D,
+    its: {
+      readonly was: Was;
+      readonly since: Was;
+      readonly me: string;
+    },
+  ) => W[];
+  readonly times?: (d: D, alone: D) => void;
+  readonly given?: (late: W, change: C, me: string) => Was;
   readonly both: (d: D, other: D, me: string) => void;
   readonly mark: (d: D) => unknown;
 }

@@ -117,6 +117,8 @@ interface Old<W> {
   readonly file: string;
   /** Once it's read: what of it isn't in the courses' files yet. */
   its: Found<W> | null;
+  /** The same as it shows from then on (comes), by the course. */
+  readonly late: Record<string, W[]>;
 }
 /** What's in the next ones, which no version of the pane before 2027.01.02 reads. */
 interface Next<W> {
@@ -203,11 +205,18 @@ class Kept<D extends object, C, W> {
    * and isn't put in again over what was made from it.
    */
   was: Record<string, Was> = {};
-  /** What of that is from this start: it's looked at once. */
+  /** What of that was looked at: it's done once, also over several starts. */
   seen = new Set<string>();
+  /** What came from before and is in the courses' files by now. */
+  arrived: Record<string, W[]> = {};
+  /** The courses whose file couldn't be read for it, and why. */
+  readonly blind = new Map<string, unknown>();
   /** When the pane began: one that's held for just a moment isn't said. */
   began = Date.now();
-  /** How many changes there were, and how many of them the safe file had. */
+  /**
+   * How many changes there were, also to what was seen, and how many of them the
+   * safe file had.
+   */
   made = 0;
   had = 0;
   /** How often the pane wrote all of it at once, since it closes. */
@@ -255,7 +264,7 @@ class Kept<D extends object, C, W> {
     const last = all.at(-1) ?? 1;
     this.olds = all
       .slice(0, -1)
-      .map(n => ({file: this.numbered(n), its: null}));
+      .map(n => ({file: this.numbered(n), its: null, late: {}}));
     this.safe = this.numbered(last);
     try {
       const its = this.found(this.safe);
@@ -264,11 +273,12 @@ class Kept<D extends object, C, W> {
       this.waits = its.waits;
       this.joined = its.joined;
       this.was = its.was;
+      this.looked(its.was);
       this.isBehind = !this.busy; // it couldn't be taken away
     } catch {
       // it's there, and what's in it is only there. So it's left as it is, and
       // what comes goes in the next one
-      this.olds.push({file: this.safe, its: null});
+      this.olds.push({file: this.safe, its: null, late: {}});
       this.safe = this.numbered(last + 1);
     }
   }
@@ -365,8 +375,9 @@ class Kept<D extends object, C, W> {
     this.sees();
     const waits =
       this.busy && (this.isAlways || this.failed.size) ? this.ones() : null;
-    if (!waits && !(this.olds.length && hasAny(this.was))) return null;
-    const text = this.textOf(this.safe, waits ?? {}, this.was);
+    const was = this.lists();
+    if (!waits && !(this.olds.length && hasAny(was))) return null;
+    const text = this.textOf(this.safe, waits ?? {}, was);
     if (Object.values(this.waits).every(all => all.length < 2)) {
       return {text, apart: ''};
     }
@@ -391,13 +402,18 @@ class Kept<D extends object, C, W> {
     return JSON.stringify(file === this.first ? waits : next);
   }
   /**
-   * While something from before can't be read: what a course's file has of what
-   * changes now. It's in the safe file before the change is in the course's.
+   * While something from before is still there: what a course's file has of what
+   * changes now. It's in the safe file before the change is in the course's: one
+   * that can't be read for it isn't written either. It's looked at once, before
+   * anything typed since then or taken up is in it. So one that's still held can't
+   * have seen what isn't in the list.
    */
   private sees() {
     const {has} = this.kind;
-    if (!has || !this.isHeld) return;
-    for (const [course, parts] of Object.entries(this.waits)) {
+    this.blind.clear();
+    if (!has || !this.olds.length) return;
+    const all = [this.waits, ...this.olds.map(o => o.its?.waits ?? {})];
+    for (const [course, parts] of all.flatMap(x => Object.entries(x))) {
       let d: D | null = null;
       for (const key of parts.flatMap(w =>
         hasFields(w) ? Object.keys(w) : [],
@@ -408,17 +424,52 @@ class Kept<D extends object, C, W> {
           d ??=
             this.home.load(this.file(course), this.kind) ??
             this.kind.blank(course);
-        } catch {
-          break; // nothing is put in it then either
+        } catch (e) {
+          this.blind.set(course, e);
+          break;
         }
         this.seen.add(name);
-        const old = this.was[course] ?? {};
-        this.was[course] = {
-          ...old,
-          [key]: [...(old[key] ?? []), ...has(d, key)],
-        };
+        this.notes(course, {[key]: has(d, key)});
       }
     }
+  }
+  /** Throws if this course's file couldn't be read for that. */
+  private canSee(course: string) {
+    if (this.blind.has(course)) throw this.blind.get(course);
+  }
+  /** What was seen of every course, also by the ones from before. */
+  private lists() {
+    const all = [this.was, ...this.olds.map(o => o.its?.was ?? {})];
+    return Object.fromEntries(
+      all
+        .flatMap(x => Object.keys(x))
+        .map(course => [course, this.list(course)]),
+    );
+  }
+  /** What was seen of a course, by this one and the ones from before. */
+  private list(course: string) {
+    const out: Record<string, Was[string]> = {...this.was[course]};
+    for (const o of this.olds) {
+      for (const [key, x] of Object.entries(o.its?.was[course] ?? {})) {
+        out[key] = [...(out[key] ?? []), ...x];
+      }
+    }
+    return out;
+  }
+  /** These lists are there already: what they're of isn't looked at again. */
+  private looked(was: Record<string, Was>) {
+    for (const [course, its] of Object.entries(was)) {
+      for (const key of Object.keys(its)) this.seen.add(`${course} ${key}`);
+    }
+  }
+  /** Put these with what was seen of a course. */
+  private notes(course: string, its: Was) {
+    const all = {...this.was[course]};
+    for (const [key, x] of Object.entries(its)) {
+      all[key] = [...(all[key] ?? []), ...x];
+    }
+    this.was[course] = all;
+    this.made++;
   }
   /** What goes beside the safe file, when this goes in it. */
   private besides(text: string) {
@@ -444,6 +495,12 @@ class Kept<D extends object, C, W> {
   }
   /** Put a change with what waits, but never in a part that's on its way. */
   private add(course: string, change: C) {
+    // what the page was given of what came from before, it typed over
+    const came = [...(this.arrived[course] ?? []), ...this.came(course)];
+    for (const w of this.olds.length ? came : []) {
+      const its = this.kind.given?.(w, change, this.home.device);
+      if (its) this.notes(course, its);
+    }
     const all = this.waits[course] ?? [];
     this.waits[course] = all;
     const last = all.at(-1);
@@ -468,9 +525,19 @@ class Kept<D extends object, C, W> {
   own(course: string, parts = this.waits[course] ?? []): D {
     const d =
       this.home.load(this.file(course), this.kind) ?? this.kind.blank(course);
+    const came = this.came(course);
+    for (const w of came) this.kind.join(d, w, this.home.device);
     // what's in the file already isn't put in it twice (yours.ts, join)
     for (const w of this.kind.left?.(d, parts) ?? parts) {
       this.kind.join(d, w, this.home.device);
+    }
+    if (came.length && this.kind.times) {
+      const alone =
+        this.home.load(this.file(course), this.kind) ?? this.kind.blank(course);
+      for (const w of this.kind.left?.(alone, parts) ?? parts) {
+        this.kind.join(alone, w, this.home.device);
+      }
+      this.kind.times(d, alone);
     }
     return {...d, course};
   }
@@ -515,6 +582,8 @@ class Kept<D extends object, C, W> {
       }
       if (its) await wholeLater(this.safe, still(its.text));
       else this.noSafe();
+      // also once it was there, and only its name waited for the disk
+      isOld ||= left !== this.left;
       if (!isOld) {
         if (its) this.had = Math.max(this.had, made);
         if (its && !its.apart) this.noApart();
@@ -567,6 +636,7 @@ class Kept<D extends object, C, W> {
     if (this.olds.length || this.busy || this.there || this.isBehind) return;
     this.was = {};
     this.seen.clear();
+    this.arrived = {};
     if (this.safe === this.first) return;
     this.safe = this.first;
     this.isApart = true;
@@ -590,23 +660,83 @@ class Kept<D extends object, C, W> {
   }
 
   /**
-   * What's in the files from before goes in the courses' files, as if it came
-   * just now. Only then does such a file go. Gives what's wrong.
+   * Read what can be read of the files from before. It shows from here on, and
+   * it's later than all that was shown up to here. So whether a page was given it
+   * never hangs on a clock, or on how long the disk takes. Gives what's wrong.
    */
-  private async takes() {
+  private comes() {
     // all of them first: a later one has the list of what was seen of this one
     const problems = this.olds.flatMap(o => this.reads(o));
-    for (const o of this.olds) {
-      for (const course of Object.keys(o.its?.waits ?? {})) {
+    this.sees();
+    for (const [n, o] of this.olds.entries()) {
+      for (const [course, parts] of Object.entries(o.its?.waits ?? {})) {
+        if (o.late[course]) continue;
         try {
-          await wholeLater(this.file(course), () => this.late(o, course));
-          this.took(o, course);
+          const d = this.own(course);
+          const late =
+            this.kind.late?.(parts, d, {
+              was: this.list(course),
+              since: this.typed(course, n, d),
+              me: this.home.device,
+            }) ?? parts;
+          o.late[course] = late.filter(w => !hasFields(w) || hasAny(w));
         } catch (e) {
+          this.failed.add(course);
           problems.push(this.problem(course, e));
         }
       }
-      // it can be over by now: the pane closed meanwhile
-      if (!o.its || !this.olds.includes(o)) continue;
+    }
+    return problems;
+  }
+  /**
+   * What the nth of them can't have seen of what shows now: it came from one
+   * before it, or it was typed later.
+   */
+  private typed(course: string, n: number, d: D) {
+    const {has} = this.kind;
+    const out: Record<string, Was[string]> = {};
+    if (!has) return out;
+    // The next one that has a list of it says what was there then. One that's still
+    // held can have it
+    const next = [...this.olds.slice(n + 1).map(o => o.its), {was: this.was}];
+    const isHeld = next.includes(null);
+    const parts = this.olds[n]?.its?.waits[course] ?? [];
+    for (const key of parts.flatMap(w =>
+      hasFields(w) ? Object.keys(w) : [],
+    )) {
+      const later = next.find(x => x?.was[course]?.[key])?.was[course]?.[key];
+      const there = new Set(isHeld ? [] : later?.map(x => x.join(' ')));
+      out[key] = has(d, key).filter(x => !there.has(x.join(' ')));
+    }
+    return out;
+  }
+  /** What came of a course from the files from before, and isn't in its file. */
+  private came(course: string) {
+    return this.olds.flatMap(o => o.late[course] ?? []);
+  }
+  /** All that a course's file doesn't have yet. */
+  parts(course: string) {
+    return [...this.came(course), ...(this.waits[course] ?? [])];
+  }
+  /** The courses that have something to write. */
+  private due() {
+    const all = [this.waits, ...this.olds.map(o => o.late)];
+    return [...new Set(all.flatMap(x => Object.keys(x)))];
+  }
+  /** These are in the course's file, and the disk has it. */
+  private took(course: string, parts: readonly W[]) {
+    for (const o of this.olds) {
+      const late = o.late[course];
+      if (!o.its || !late?.every(w => parts.includes(w))) continue;
+      this.arrived[course] = [...(this.arrived[course] ?? []), ...late];
+      delete o.its.waits[course];
+      delete o.late[course];
+    }
+  }
+  /** What's in the courses' files goes from here. Gives what's wrong. */
+  private async goes() {
+    const problems: string[] = [];
+    for (const o of this.olds) {
       try {
         this.ends(o);
       } catch (e) {
@@ -617,19 +747,9 @@ class Kept<D extends object, C, W> {
     return problems;
   }
   /** The same before the next line runs. */
-  private takesNow() {
-    // all of them first: a later one has the list of what was seen of this one
-    const problems = this.olds.flatMap(o => this.reads(o));
+  private goesNow() {
+    const problems: string[] = [];
     for (const o of this.olds) {
-      for (const course of Object.keys(o.its?.waits ?? {})) {
-        try {
-          whole(this.file(course), sure(this.late(o, course)));
-          this.took(o, course);
-        } catch (e) {
-          problems.push(this.problem(course, e));
-        }
-      }
-      if (!o.its) continue;
       try {
         this.ends(o);
       } catch (e) {
@@ -648,13 +768,7 @@ class Kept<D extends object, C, W> {
     if (o.its) return [];
     try {
       o.its = this.found(o.file) ?? {text: '', waits: {}, joined: {}, was: {}};
-      for (const [course, its] of Object.entries(o.its.was)) {
-        const all = {...this.was[course]};
-        for (const [key, x] of Object.entries(its)) {
-          all[key] = [...(all[key] ?? []), ...x];
-        }
-        this.was[course] = all;
-      }
+      if (hasAny(o.its.was)) this.made++; // it's needed longer than that file
       return [];
     } catch (e) {
       return Date.now() - this.began < SOONEST
@@ -662,30 +776,20 @@ class Kept<D extends object, C, W> {
         : [`${path.basename(o.file)}: ${wordsOf(e)}`];
     }
   }
-  /** A course's file with what one of them has for it. null: it has it. */
-  private late(o: Old<W>, course: string) {
-    const parts = o.its?.waits[course];
-    if (!parts) return null;
-    const d =
-      this.home.load(this.file(course), this.kind) ?? this.kind.blank(course);
-    const {late} = this.kind;
-    const left = this.kind.left?.(d, parts) ?? parts;
-    if (late) late(d, left, this.was[course] ?? {}, this.home.device);
-    else for (const w of left) this.kind.join(d, w, this.home.device);
-    return said(this.kind, {...d, course});
-  }
-  private took(o: Old<W>, course: string) {
-    delete o.its?.waits[course];
-    this.home.wrote();
-  }
   /** Take one away once all of it is in the courses' files. */
   private ends(o: Old<W>) {
-    if (hasAny(o.its?.waits ?? {})) {
-      throw new Error('not all of it is saved yet');
-    }
+    // the pane can have closed meanwhile, and the first can be in use again
+    if (!o.its || !this.olds.includes(o)) return;
+    if (hasAny(o.its.waits)) throw new Error('not all of it is saved yet');
     away(o.file);
     away(`${o.file}.parts`);
     this.olds = this.olds.filter(x => x !== o);
+    // One before it that's still held needs it, and not what was there later
+    for (const [course, its] of Object.entries(o.its.was)) {
+      this.was[course] = {...this.was[course], ...its};
+      this.made++;
+    }
+    this.looked(o.its.was);
     this.back();
   }
   /** What goes beside one that's still there: what of it still counts. */
@@ -718,9 +822,9 @@ class Kept<D extends object, C, W> {
     return this.saving.ask();
   }
   private async saves() {
-    const late = await this.takes();
-    const all = Object.entries(this.waits).map(
-      ([course, parts]) => [course, [...parts]] as const,
+    const late = this.comes();
+    const all = this.due().map(
+      course => [course, [...(this.waits[course] ?? [])]] as const,
     );
     for (const [course, parts] of all) {
       for (const w of parts) this.going.add(w);
@@ -739,6 +843,7 @@ class Kept<D extends object, C, W> {
     ).flat();
     for (const w of all.flatMap(([, parts]) => parts)) this.going.delete(w);
     this.since = {};
+    late.push(...(await this.goes()));
     if (this.safe && !(this.isAlways && this.busy)) {
       try {
         await this.safing.ask();
@@ -746,21 +851,25 @@ class Kept<D extends object, C, W> {
         problems.push(`${path.basename(this.safe)}: ${wordsOf(e)}`);
       }
     }
-    return [...problems, ...late];
+    return [...new Set([...problems, ...late])]; // one can be in both
   }
   /** Write these parts to a course's file. */
   private async writes(course: string, parts: readonly W[]) {
     const file = this.file(course);
     let text = '';
+    let came: W[] = [];
     try {
       await wholeLater(file, () => {
         // all of it can have been written meanwhile, as the pane closed
         // And only these: what's done meanwhile isn't said to be in it
         const its = parts.filter(w => this.waits[course]?.includes(w));
-        if (!its.length) return null;
+        came = this.came(course);
+        if (!its.length && !came.length) return null;
+        this.canSee(course);
         text = said(this.kind, this.own(course, its));
         return text;
       });
+      this.took(course, came);
       this.drop(course, parts);
       return [];
     } catch (e) {
@@ -818,22 +927,26 @@ class Kept<D extends object, C, W> {
     const problems: string[] = [];
     if (!this.isDue) return problems;
     this.left++;
-    problems.push(...this.takesNow());
+    problems.push(...this.comes());
     try {
       // as in saves()
       if (this.isAlways && this.had < this.made) this.safeNow();
     } catch {
       /* then it's all the more needed in the files */
     }
-    for (const [course, parts] of Object.entries(this.waits)) {
+    for (const course of this.due()) {
       try {
+        const parts = this.waits[course] ?? [];
+        this.canSee(course);
         whole(this.file(course), said(this.kind, this.own(course)));
+        this.took(course, this.came(course));
         this.drop(course, parts);
       } catch (e) {
         this.failed.add(course);
         problems.push(this.problem(course, e));
       }
     }
+    problems.push(...this.goesNow());
     if (!this.safe) return problems;
     try {
       if (!this.busy || !this.isAlways) this.safeNow();
@@ -854,7 +967,7 @@ class Kept<D extends object, C, W> {
     for (const [name, dir, device] of this.home.folders()) {
       const file = path.join(dir, `${course}${this.kind.ext}.json`);
       const its = {device: name.replace(/\/$/, ''), text: ''};
-      const waits = this.waits[course];
+      const waits = this.parts(course);
       if (!device) continue;
       try {
         if (dir === me) {
@@ -870,7 +983,7 @@ class Kept<D extends object, C, W> {
         if (codeOf(e) === 'ENOENT') continue;
         stamp.push(`${name}${wordsOf(e)}`);
         // what you just did still counts
-        if (dir === me && waits) {
+        if (dir === me && waits.length) {
           const d = this.kind.blank(course);
           for (const w of waits) this.kind.join(d, w, this.home.device);
           files.push({...its, text: JSON.stringify(d)});
@@ -999,7 +1112,7 @@ class Progress {
     // these don't say when a place in a vid was saved, so the newer file's
     // counts
     first.sort((a, b) => b.time - a.time);
-    all.push(...(this.kept.progress.waits[course] ?? []));
+    all.push(...this.kept.progress.parts(course));
     const of = (id: string, was?: string | null) =>
       rules.merge([
         ...first.map(f => f.items[id] ?? (was && f.items[was])),

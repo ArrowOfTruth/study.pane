@@ -32,35 +32,48 @@ function copyOf(t: TestContext, d: string) {
   fs.cpSync(d, at, {recursive: true});
   return at;
 }
+// What's held, each as often as it is: one of two can be let go first. What
+// stands in for fs is there once for all tests: two of them on top of each other
+// can't be taken away in every order
+const names: string[] = [];
+const canUse = (f: unknown) => {
+  if (typeof f === 'string' && names.includes(path.basename(f))) {
+    if (!fs.existsSync(f)) return;
+    throw Object.assign(new Error('EBUSY: in use'), {code: 'EBUSY'});
+  }
+};
+let beforeMove: (f: string) => void = () => {};
+let afterMove: (f: string) => void = () => {};
+const {readFileSync: reading, renameSync: moving, rmSync: removing} = fs;
+Object.assign(fs, {
+  readFileSync: (...a: unknown[]) => {
+    canUse(a[0]);
+    return Reflect.apply(reading, fs, a) as unknown;
+  },
+  renameSync: (a: string, b: string) => {
+    canUse(b);
+    beforeMove(b);
+    moving(a, b);
+    afterMove(b);
+  },
+  rmSync: (f: string, o?: fs.RmOptions) => {
+    canUse(f);
+    beforeMove(f);
+    removing(f, o);
+    afterMove(f);
+  },
+});
 /**
  * Another program has these open: nobody reads them, writes over them, or takes
  * them away. By their names, in any folder. Gives what lets them go.
  */
-function shut(t: TestContext, ...names: string[]) {
-  const look = (f: unknown) => {
-    if (typeof f === 'string' && names.includes(path.basename(f))) {
-      if (!fs.existsSync(f)) return;
-      throw Object.assign(new Error('EBUSY: in use'), {code: 'EBUSY'});
-    }
+function shut(t: TestContext, ...its: string[]) {
+  names.push(...its);
+  const open = () => {
+    for (const f of its.splice(0)) names.splice(names.indexOf(f), 1);
   };
-  const {readFileSync, renameSync, rmSync} = fs;
-  const all = [
-    t.mock.method(fs, 'readFileSync', (...a: unknown[]) => {
-      look(a[0]);
-      return Reflect.apply(readFileSync, fs, a) as unknown;
-    }),
-    t.mock.method(fs, 'renameSync', (a: string, b: string) => {
-      look(b);
-      renameSync(a, b);
-    }),
-    t.mock.method(fs, 'rmSync', (f: string, o?: fs.RmOptions) => {
-      look(f);
-      rmSync(f, o);
-    }),
-  ];
-  return () => {
-    for (const m of all) m.mock.restore();
-  };
+  t.after(open);
+  return open;
 }
 const note = (html: string, at: number, last = 0, key = K) => ({
   key,
@@ -371,18 +384,18 @@ void test('what a crash left alone beside one goes at the next start', t => {
   const d = folder(t);
   const at = path.join(d, 'here');
   fs.mkdirSync(at, {recursive: true});
-  const names = [
+  const all = [
     'notes.json.parts',
     'notes.json.2.parts',
     'notes.json.3',
     'notes.json.3.parts',
     'notes.jsonx.parts',
   ];
-  for (const f of names) {
+  for (const f of all) {
     fs.writeFileSync(path.join(at, f), '{"was":{},"waits":{}}');
   }
   made(d);
-  assert.deepEqual(here(d), names.slice(2));
+  assert.deepEqual(here(d), all.slice(2));
 });
 
 void test('a note was in its file already, and was typed over while the one from before is held: it does not come back', async t => {
@@ -519,6 +532,501 @@ void test('a damaged one is as it was before: it holds up nothing', async t => {
   assert.deepEqual(here(d), []);
 });
 
+const turnOver = async () =>
+  new Promise<void>(resolve => {
+    setImmediate(resolve);
+  });
+/** A page with the note open: what it was given, and what it sends. */
+class Page {
+  html = '';
+  at = 0;
+  saw: notes.Note['saw'] = {};
+  readonly p: Progress;
+  constructor(p: Progress) {
+    this.p = p;
+    this.open();
+  }
+  open() {
+    const its = notes.gather(this.p.kept.notes.all(C).files).notes[K];
+    this.html = its?.html ?? '';
+    this.at = its?.at ?? 0;
+    this.saw = its?.saw ?? {};
+  }
+  async type(html: string) {
+    const last = this.at;
+    const sum = notes.sum(this.html);
+    this.at = Math.max(Date.now(), last + 1);
+    this.html = html;
+    const its = {html, at: this.at, saw: this.saw};
+    return this.p.kept.notes.keep(C, {key: K, note: its, last, sum});
+  }
+}
+const shown = (p: Progress) => typed(p)?.replaceAll('<div><br></div>', ' / ');
+
+void test("two files are held while you type: what's typed over doesn't come back", async t => {
+  for (const how of ['saved', 'closed']) {
+    const d = folder(t);
+    const one = made(d);
+    await new Page(one).type('one');
+    fs.cpSync(path.join(d, 'here'), path.join(d, 'kept'), {recursive: true});
+    await one.save();
+    fs.cpSync(path.join(d, 'kept'), path.join(d, 'here'), {recursive: true});
+    const safe = shut(t, 'notes.json');
+    const p = made(d);
+    const page = new Page(p);
+    const its = shut(t, `${C}.notes.json`);
+    await page.type('two');
+    its();
+    if (how === 'closed') p.saveNow();
+    else await p.save();
+    safe();
+    await p.save();
+    assert.equal(shown(p), 'two', how);
+    assert.equal(shown(made(d)), 'two', how);
+  }
+});
+
+void test('the clock is set back, and the note is opened again before the held file is read: what was in it stays', async t => {
+  const real = Date.now;
+  let back = 0;
+  t.mock.method(Date, 'now', () => real() - back);
+  for (const isOpened of [true, false]) {
+    back = 0;
+    const d = folder(t);
+    await new Page(made(d)).type('before');
+    const open = shut(t, 'notes.json');
+    const p = made(d);
+    const page = new Page(p);
+    await page.type('since');
+    back = 3_600_000;
+    if (isOpened) page.open();
+    open();
+    await p.save();
+    assert.equal(shown(p), 'since / before');
+    await page.type('since, and on');
+    await p.save();
+    assert.equal(shown(made(d)), 'since, and on / before');
+  }
+});
+
+void test("the held text was typed with the clock ahead: what's typed since stays", async t => {
+  const real = Date.now;
+  let ahead = 3_600_000;
+  t.mock.method(Date, 'now', () => real() + ahead);
+  const d = folder(t);
+  const one = made(d);
+  await new Page(one).type('first');
+  await one.save();
+  // another page has it too, so neither takes the other's text
+  const other = new Page(one);
+  ahead += 1000;
+  await new Page(one).type('');
+  other.open();
+  await other.type('before');
+  ahead = 0;
+  const open = shut(t, 'notes.json');
+  const p = made(d);
+  const page = new Page(p);
+  page.at = 0;
+  await page.type('since');
+  await p.save();
+  open();
+  await p.save();
+  const text = shown(made(d)) ?? '';
+  assert.ok(text.includes('since') && text.includes('before'), text);
+});
+
+/**
+ * Something typed is in notes.json, and in its course's file too. It's from two
+ * pages, so what a page had of it isn't one of its texts.
+ */
+async function inBoth(d: string, html: string) {
+  const one = made(d);
+  const other = new Page(one);
+  await new Page(one).type(html);
+  await other.type('other');
+  assert.equal(shown(one), `other / ${html}`);
+  fs.cpSync(path.join(d, 'here'), path.join(d, 'kept'), {recursive: true});
+  await one.save();
+  fs.cpSync(path.join(d, 'kept'), path.join(d, 'here'), {recursive: true});
+}
+
+void test("the power goes just as the course's file is written: what was typed over is known by then", async t => {
+  for (const how of ['saved', 'closed']) {
+    const d = folder(t);
+    await inBoth(d, 'one');
+    const safe = shut(t, 'notes.json');
+    const p = made(d);
+    const page = new Page(p);
+    const its = shut(t, `${C}.notes.json`);
+    await page.type('two');
+    its();
+    const to = folder(t);
+    afterMove = f => {
+      if (path.basename(f) !== `${C}.notes.json`) return;
+      afterMove = () => {};
+      fs.cpSync(d, to, {recursive: true});
+    };
+    if (how === 'closed') p.saveNow();
+    else await p.save();
+    afterMove = () => {};
+    safe();
+    const last = made(to);
+    await last.save();
+    assert.equal(shown(last), 'two', how);
+  }
+});
+
+void test("the course's file can be read again just after it was looked at: it's looked at first, and then written", async t => {
+  const d = folder(t);
+  await inBoth(d, 'one');
+  const safe = shut(t, 'notes.json');
+  const p = made(d);
+  const page = new Page(p);
+  const its = shut(t, `${C}.notes.json`);
+  void page.type('tw');
+  void page.type('two');
+  // the last time it was looked at, it was still held
+  let n = 0;
+  afterMove = f => {
+    if (path.basename(f) === 'notes.json.2' && ++n === 2) its();
+  };
+  await p.save();
+  afterMove = () => {};
+  assert.equal(n, 2);
+  await p.save();
+  safe();
+  await p.save();
+  assert.equal(shown(made(d)), 'two');
+});
+
+void test('what was held shows, and is typed over, and then the power goes: it stays away', async t => {
+  const d = folder(t);
+  await new Page(made(d)).type('before');
+  const open = shut(t, 'notes.json');
+  const p = made(d);
+  const page = new Page(p);
+  await page.type('since');
+  open();
+  const to = folder(t);
+  beforeMove = f => {
+    if (path.basename(f) === `${C}.notes.json`) throw new Error('EIO');
+  };
+  await p.save();
+  page.open();
+  assert.ok(page.html.includes('before'));
+  await page.type('all of it anew');
+  fs.cpSync(d, to, {recursive: true});
+  beforeMove = () => {};
+  const last = made(to);
+  await last.save();
+  assert.equal(shown(last), 'all of it anew');
+});
+
+void test("two are left, and the later one's clock was ahead: the first one's text stays", async t => {
+  const real = Date.now;
+  let ahead = 0;
+  t.mock.method(Date, 'now', () => real() + ahead);
+  for (const isTyped of [true, false]) {
+    ahead = 0;
+    const d = folder(t);
+    await new Page(made(d)).type('before');
+    const open = shut(t, 'notes.json');
+    ahead = 3_600_000;
+    const page = new Page(made(d));
+    await page.type('since');
+    page.open();
+    await page.type('since, and on');
+    ahead = 0;
+    const both = shut(t, 'notes.json.2');
+    const p = made(d);
+    if (isTyped) await new Page(p).type('now');
+    open();
+    both();
+    await p.save();
+    const text = shown(made(d)) ?? '';
+    for (const x of ['before', 'since, and on', isTyped ? 'now' : '']) {
+      assert.ok(text.includes(x), `${x}: ${text}`);
+    }
+  }
+});
+
+void test("the first of two can be read before the other, whose clock was ahead: the first one's text stays", async t => {
+  const real = Date.now;
+  let ahead = 0;
+  t.mock.method(Date, 'now', () => real() + ahead);
+  for (const isTyped of [true, false]) {
+    for (const isAgain of [true, false]) {
+      ahead = 0;
+      const say = `${isTyped}, ${isAgain}`;
+      const d = folder(t);
+      await new Page(made(d)).type('before');
+      const open = shut(t, 'notes.json');
+      ahead = 3_600_000;
+      const page = new Page(made(d));
+      await page.type('since');
+      page.open();
+      await page.type('since, and on');
+      ahead = 0;
+      const second = shut(t, 'notes.json.2');
+      let p = made(d);
+      if (isTyped) await new Page(p).type('now');
+      open();
+      await p.save();
+      assert.ok(shown(p)?.includes('before'), say);
+      if (isAgain) {
+        p = made(d);
+        const other = new Page(p);
+        other.saw = {};
+        other.at = 0;
+        other.html = '';
+        await other.type('later');
+        await p.save();
+      }
+      second();
+      await p.save();
+      const text = shown(made(d)) ?? '';
+      for (const x of [
+        'before',
+        'since, and on',
+        isTyped ? 'now' : '',
+        isAgain ? 'later' : '',
+      ]) {
+        assert.ok(text.includes(x), `${say}, ${x}: ${text}`);
+      }
+    }
+  }
+});
+
+void test("the first one's clock was ahead, and the other two are read in any order: what was typed after it stays", async t => {
+  const real = Date.now;
+  let ahead = 0;
+  t.mock.method(Date, 'now', () => real() + ahead);
+  for (const isTyped of [true, false]) {
+    for (const isFirst of [true, false]) {
+      ahead = 3_600_000;
+      const say = `${isTyped}, ${isFirst}`;
+      const d = folder(t);
+      const page = new Page(made(d));
+      await page.type('first');
+      page.open();
+      await page.type('before');
+      ahead = 0;
+      const open = shut(t, 'notes.json');
+      const then = made(d);
+      await new Page(then).type('since');
+      await then.save();
+      const second = shut(t, 'notes.json.2');
+      const p = made(d);
+      const other = new Page(p);
+      other.saw = {};
+      other.at = 0;
+      other.html = '';
+      if (isTyped) await other.type('now');
+      for (const go of isFirst ? [open, second] : [second, open]) {
+        go();
+        await p.save();
+      }
+      const text = shown(made(d)) ?? '';
+      for (const x of ['before', 'since', isTyped ? 'now' : '']) {
+        assert.ok(text.includes(x), `${say}, ${x}: ${text}`);
+      }
+    }
+  }
+});
+
+void test("what was held is saved, but its file can't be taken away or marked, and it's typed over: it stays away", async t => {
+  const d = folder(t);
+  await new Page(made(d)).type('before');
+  const open = shut(t, 'notes.json');
+  const p = made(d);
+  await new Page(p).type('since');
+  open();
+  beforeMove = f => {
+    if (/^notes\.json(\.parts)?$/.test(path.basename(f))) {
+      throw new Error('EIO');
+    }
+  };
+  await p.save();
+  const page = new Page(p);
+  assert.equal(page.html, shown(p)?.replace(' / ', '<div><br></div>'));
+  await page.type('all of it');
+  await p.save();
+  const to = folder(t);
+  fs.cpSync(d, to, {recursive: true});
+  beforeMove = () => {};
+  const last = made(to);
+  await last.save();
+  assert.equal(shown(last), 'all of it');
+  await p.save();
+});
+
+void test("the power goes when the list of what was seen is on the disk, and the course's file with what was held isn't yet: it stays", async t => {
+  const d = folder(t);
+  await new Page(made(d)).type('before');
+  const all = fs.readFileSync(path.join(d, 'here', 'notes.json'));
+  const open = shut(t, 'notes.json');
+  const then = made(d);
+  await new Page(then).type('since');
+  await then.save();
+  shut(t, 'notes.json.2');
+  const p = made(d);
+  const page = new Page(p);
+  open();
+  const waits: Array<Promise<unknown>> = [];
+  const file = path.join('progress', 'devices', 'pc', `${C}.notes.json`);
+  const was = fs.readFileSync(path.join(d, file));
+  afterMove = f => {
+    if (path.basename(f) !== path.basename(file)) return;
+    afterMove = () => {};
+    waits.push(page.type('and on'));
+  };
+  await p.save();
+  assert.equal(waits.length, 1);
+  await Promise.all(waits);
+  // neither the new file nor that the held one went was on the disk
+  const to = folder(t);
+  fs.cpSync(d, to, {recursive: true});
+  fs.writeFileSync(path.join(to, file), was);
+  fs.writeFileSync(path.join(to, 'here', 'notes.json'), all);
+  const last = made(to);
+  await last.save();
+  assert.ok(shown(last)?.includes('before'), shown(last));
+});
+
+void test('a page shows a text that waits and one that is saved, and types over both after the held one was taken up: only that one stays', async t => {
+  const d = folder(t);
+  await new Page(made(d)).type('before');
+  const open = shut(t, 'notes.json');
+  const p = made(d);
+  const page = new Page(p);
+  const other = new Page(p);
+  await page.type('one');
+  await p.save();
+  await other.type('two');
+  page.open();
+  assert.equal(shown(p), 'two / one');
+  open();
+  await p.save();
+  assert.equal(shown(p), 'two / before / one');
+  await page.type('both');
+  await p.save();
+  assert.equal(shown(made(d)), 'both / before');
+});
+
+void test('the second of two can be read first: what it knows of the other is kept', async t => {
+  for (const isEnded of [false, true]) {
+    const d = folder(t);
+    await inBoth(d, 'one');
+    const safe = shut(t, 'notes.json');
+    const before = made(d);
+    await new Page(before).type('two');
+    await before.save();
+    const its = shut(t, 'notes.json.2');
+    let p = made(d);
+    await p.save();
+    its();
+    // the power can go just as that one is taken away
+    const to = folder(t);
+    afterMove = f => {
+      if (path.basename(f) === 'notes.json.2' && !fs.existsSync(f)) {
+        afterMove = () => {};
+        fs.cpSync(d, to, {recursive: true});
+      }
+    };
+    await p.save();
+    afterMove = () => {};
+    if (isEnded) p = made(to);
+    safe();
+    await p.save();
+    assert.equal(shown(p), 'two', String(isEnded));
+  }
+});
+
+void test('the note is opened again while the disk takes what was held: nobody types over what they were not given', async t => {
+  for (const how of ['typed, opened', 'typed', 'opened', 'opened, typed']) {
+    const d = folder(t);
+    await new Page(made(d)).type('before');
+    const open = shut(t, 'notes.json');
+    const p = made(d);
+    const page = new Page(p);
+    await page.type('since');
+    open();
+    const {open: now} = fs.promises;
+    const waits: Array<() => void> = [];
+    const slow = t.mock.method(
+      fs.promises,
+      'open',
+      async (...a: Parameters<typeof now>) => {
+        const its = await now(...a);
+        const sync = its.sync.bind(its);
+        its.sync = async () => {
+          if (String(a[0]).includes(`${C}.notes.json`)) {
+            await new Promise<void>(resolve => {
+              waits.push(resolve);
+            });
+          }
+          await sync();
+        };
+        return its;
+      },
+    );
+    const over = p.save();
+    while (!waits.length) await turnOver();
+    let wasGiven = '';
+    for (const what of how.split(', ')) {
+      if (what === 'opened') {
+        page.open();
+        wasGiven = page.html;
+      } else {
+        await page.type('on');
+      }
+    }
+    const last = (async () => {
+      await over;
+      return true;
+    })();
+    while (!(await Promise.race([last, turnOver()]))) {
+      for (const go of waits.splice(0)) go();
+    }
+    slow.mock.restore();
+    await p.save();
+    if (how !== 'opened, typed') {
+      assert.ok(shown(p)?.includes('before'), `${how}: ${shown(p)}`);
+      await page.type('on and on');
+    }
+    await p.save();
+    // given it, the page took it out. If not, it stays
+    const text = shown(made(d)) ?? '';
+    assert.equal(
+      text.includes('before'),
+      !wasGiven.includes('before'),
+      `${how}: ${text}`,
+    );
+    assert.ok(
+      text.includes('on') && !text.includes('since'),
+      `${how}: ${text}`,
+    );
+  }
+});
+
+void test("the pane writes all of it at once while the safe file waits for the disk, and can't take it away: that's tried again", async t => {
+  const d = folder(t);
+  const p = made(d);
+  let open = () => {};
+  afterMove = f => {
+    if (path.basename(f) !== 'notes.json') return;
+    afterMove = () => {};
+    open = shut(t, 'notes.json');
+    p.saveNow();
+  };
+  await new Page(p).type('typed');
+  open();
+  await p.save();
+  assert.deepEqual(here(d), []);
+  assert.equal(shown(p), 'typed');
+});
+
 // ---- at random
 
 const ROUNDS = Number(process.env['PANE_ROUNDS'] ?? 15);
@@ -531,16 +1039,14 @@ const chance = (seed: number) => {
     return ((x ^ (x >>> 14)) >>> 0) / 4_294_967_296;
   };
 };
-const turnOver = async () =>
-  new Promise<void>(resolve => {
-    setImmediate(resolve);
-  });
 const numbers = (html = '') =>
   [...html.matchAll(/note (\d+)/g)].map(x => Number(x[1]));
 
 /**
  * One round: up to five starts, each with some of the files held for a while.
- * You type in one note, over all that's shown of it, and answer cards. The power
+ * You type in one note, over all that its page was given, and answer cards. The
+ * page is opened again at any moment, the course's file can be held too, the disk
+ * is slow now and then, and the clock goes back. The power
  * goes at any moment, and what the disk had no name for can be as it was before.
  * isFailing: the disk fails now and then too.
  */
@@ -560,7 +1066,7 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
       ? moves[sure(path.relative(d, f).split(path.sep)[0])]
       : undefined;
   const isHeld = (f: string) =>
-    f.startsWith(path.join(d, 'here')) && held.has(path.basename(f));
+    f.startsWith(d + path.sep) && held.has(path.basename(f));
   const look = (f: string) => {
     if (isHeld(f)) throw Object.assign(new Error('EBUSY'), {code: 'EBUSY'});
   };
@@ -570,7 +1076,6 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
     }
   };
   const {readFileSync, renameSync, rmSync, fsyncSync, openSync} = fs;
-  const {open: openLater} = fs.promises;
   const was = (f: string) => (fs.existsSync(f) ? readFileSync(f) : null);
   const open = new Map<number, string>();
   const mocks = [
@@ -602,21 +1107,39 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
       const all = diskOf(sure(open.get(n)));
       if (all) all.length = 0; // and all before it
     }),
+    // the real one takes its own time, and then a round isn't the same again
+    t.mock.method(fs.promises, 'stat', async (f: string) => {
+      await turnOver();
+      return fs.statSync(f);
+    }),
     t.mock.method(fs.promises, 'open', async (f: string, how: string) => {
-      const its = await openLater(f, how);
-      const sync = its.sync.bind(its);
-      its.sync = async () => {
+      await turnOver();
+      const its = openSync(f, how);
+      const sync = async () => {
         const all = diskOf(f) ?? [];
         const had = new Set(all);
-        for (let n = upTo(4); n > 0; n--) await turnOver();
+        for (let n = upTo(any() < 0.3 ? 60 : 4); n > 0; n--) await turnOver();
         fails(0.04);
-        await sync();
         all.splice(0, all.length, ...all.filter(x => !had.has(x)));
       };
-      return its;
+      return {
+        sync,
+        close: async () => {
+          fs.closeSync(its);
+          await turnOver();
+        },
+      };
     }),
   ];
-  let clock = Date.now();
+  // a clock of its own, so a round is the same each time
+  let now = Date.UTC(2027, 0, 19);
+  let back = 0;
+  mocks.push(
+    t.mock.method(Date, 'now', () => {
+      now += upTo(3) ? 0 : 1;
+      return now - back;
+    }),
+  );
   // what each text was typed over, and with that all it was made from
   const over: Array<Set<number>> = [new Set()];
   const kept = {notes: new Set<number>(), cards: new Set<number>()};
@@ -625,6 +1148,7 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
   // before it can: then a text can come back. Twice, never gone
   let isTwice = isFailing;
   let p = made(d);
+  let page = new Page(p);
   const say = (when: string) => `round ${seed}, ${when}`;
   const check = (when: string) => {
     const all = numbers(typed(p));
@@ -642,8 +1166,8 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
       `${say(when)}: ${all.join(', ')}`,
     );
     if (!isTwice) {
-      const back = all.filter(n => all.some(m => over[m]?.has(n)));
-      assert.deepEqual(back, [], `${say(when)}: came back: ${all.join(', ')}`);
+      const again = all.filter(n => all.some(m => over[m]?.has(n)));
+      assert.deepEqual(again, [], `${say(when)}: came back: ${all.join(', ')}`);
     }
     const lines = p.kept.cards.own(C).answers.map(a => a[2]);
     assert.equal(new Set(lines).size, lines.length, say(when));
@@ -653,17 +1177,10 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
   };
   const type = () => {
     const n = over.length;
-    const v = notes.gather(p.kept.notes.all(C).files).notes[K];
-    const seen = numbers(v?.html);
-    over.push(new Set(seen.flatMap(x => [x, ...(over[x] ?? [])])));
-    clock = Math.max(clock + 1, Date.now());
-    const change = {
-      key: K,
-      note: {html: `<div>note ${n}</div>`, at: clock, saw: v?.saw ?? {}},
-      last: v?.at ?? 0,
-    };
+    const given = numbers(page.html);
+    over.push(new Set(given.flatMap(x => [x, ...(over[x] ?? [])])));
     const its = p;
-    void p.kept.notes.keep(C, change).then(no => {
+    void page.type(`<div>note ${n}</div>`).then(no => {
       if (!no && its === p) kept.notes.add(n);
     });
   };
@@ -671,7 +1188,31 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
     for (let n = 5 + upTo(15); n > 0; n--) {
       const what = any();
       const its = p;
-      if (what < 0.35) {
+      // Opened while the course's file is held, a page shows only what waits, and
+      // counts as having seen the rest. That's a fault of its own
+      if (any() < 0.25 && !held.has(`${C}.notes.json`)) page.open();
+      if (any() < 0.05) back = upTo(3) * 3_600_000;
+      if (any() < 0.08) held.add(`${C}.notes.json`);
+      if (any() < 0.3) held.delete(`${C}.notes.json`);
+      const first = [...held].find(f => f === 'notes.json');
+      const how = first ? any() : 1;
+      if (how < 0.15) {
+        // it's let go, and the note is opened again while it's taken up
+        type();
+        held.clear();
+        void p.save();
+        for (let k = upTo(12); k > 0; k--) await turnOver();
+        page.open();
+        for (let k = upTo(12); k > 0; k--) await turnOver();
+        type();
+      } else if (how < 0.3) {
+        // the course's file is held too, just while you type
+        held.add(`${C}.notes.json`);
+        type();
+        for (let k = upTo(3); k > 0; k--) await turnOver();
+        held.delete(`${C}.notes.json`);
+        void p.save();
+      } else if (what < 0.35) {
         type();
       } else if (what < 0.5) {
         const at = ++cards;
@@ -705,9 +1246,11 @@ async function round(t: TestContext, seed: number, isFailing: boolean) {
     }
     moves = {here: [], progress: []};
     d = at;
-    held = new Set(here(d).filter(() => any() < 0.5));
+    held = new Set(here(d).filter(() => any() < 0.6));
     isTwice ||= [...held].some(f => /^notes\.json\.\d/.test(f));
     p = made(d);
+    page = new Page(p);
+    if (any() < 0.2) held.add(`${C}.notes.json`);
   }
   held.clear();
   for (const m of mocks) m.mock.restore();
