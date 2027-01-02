@@ -209,6 +209,48 @@ def two_places_at_once() -> None:
     assert f'{was[0]} golf' in its, (was, its)
 
 
+def two_places_takes_out() -> None:
+    """Leave out what's taken out in one place after a pause, when both were typed in before."""
+    key = side_by_side()
+    touch(right=True)
+    typed(' bravo', key)
+    touch(right=False)
+    typed(' charlie', key)
+    both_show('bravo', 'charlie')
+    sh('; '.join(['input keyevent KEYCODE_DEL'] * 4))
+    until(lambda: 'charlie' not in notes(key), 'the letters gone from the file')
+    for page in (NOTES, BESIDE):
+        until(lambda p=page: shown(p).split() == ['alpha', 'bravo', 'cha'], f'the rest on {page}')
+    shot('two.places.takes.out')
+    typed(' delta', key)
+    both_show('delta')
+    once(key, 'alpha', 'bravo', 'cha', 'delta')
+    assert 'charlie' not in notes(key), notes(key)
+
+
+def two_places_cursor() -> None:
+    """Leave the cursor where it is when the other place types in the same line."""
+    key = side_by_side()
+    touch(right=True)
+    typed(' bravo', key)
+    was = cursor()
+    touch(right=False)
+    typed(' charlie', key)
+    both_show('charlie')
+    now = cursor()
+    assert now[1:] == was[1:], (was, now)
+    # and in front of it, so the cursor is further on, after the same letter
+    sh('input keycombination CTRL_LEFT MOVE_HOME')
+    typed('delta ', key)
+    both_show('delta')
+    shot('two.places.same.line')
+    now = cursor()
+    assert str(now[0])[: int(str(now[1]))].replace('\u00a0', ' ').endswith('alpha bravo'), (
+        was,
+        now,
+    )
+
+
 def two_places_written() -> None:
     """Keep what's typed beside the written part when that is open in both halves of the screen."""
     key = side_by_side()

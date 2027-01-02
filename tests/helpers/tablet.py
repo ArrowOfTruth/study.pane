@@ -156,6 +156,8 @@ from semester import semester  # noqa: E402 - found once the path above is set
 from two_places import (  # noqa: E402 - found once the path above is set
     two_places_at_once,
     two_places_beside,
+    two_places_cursor,
+    two_places_takes_out,
     two_places_turns,
     two_places_waits,
     two_places_written,
@@ -253,6 +255,8 @@ TESTS: list[FunctionType] = [
     two_places_written,
     two_places_turns,
     two_places_waits,
+    two_places_takes_out,
+    two_places_cursor,
     studies,
     marked,
     popped,
