@@ -1,5 +1,5 @@
 // Another program has the file open that a typed note is kept in on this
-// computer, while the note is saved. Once it's closed, the next save takes that
+// computer, while the note is saved. Once it's closed, the next try takes that
 // file away, or an older text would be under the note at the next start.
 import {app} from 'electron';
 import fs from 'node:fs';
@@ -23,8 +23,11 @@ export const run: WindowTest['run'] = async t => {
   const now = Date.now();
   say((await keep('a', now, 0)) === '', 'a note is kept');
   const {renameSync, rmSync} = fs;
+  let tries = 0;
   const held = (f: fs.PathLike) => {
-    if (f === safe) throw Object.assign(new Error('open'), {code: 'EPERM'});
+    if (f !== safe) return;
+    tries++;
+    throw Object.assign(new Error('open'), {code: 'EPERM'});
   };
   Object.assign(fs, {
     renameSync: (from: string, to: string) => {
@@ -43,13 +46,39 @@ export const run: WindowTest['run'] = async t => {
   const its = path.join(D, 'devices', sure(process.env['STUDY_PANE_DEVICE']));
   const text = fs.readFileSync(path.join(its, 'kite.101.notes.json'), 'utf8');
   say(text.includes('"ab"'), "the note is in the course's file", text);
+  // the pane tries again by itself. However often, no window loads again for it
+  await calm();
+  const told: string[] = [];
+  const send = m.webContents.send.bind(m.webContents);
+  m.webContents.send = (name: string, ...a: unknown[]) => {
+    told.push(name);
+    send(name, ...a);
+  };
+  const {now: clock} = Date;
+  const before = tries;
+  for (let n = 1; n < 5; n++) {
+    Date.now = () => clock() + n * 1_000_000;
+    await js(m, "pane.stopped('notes')");
+  }
+  say(
+    tries >= before + 4 && !told.includes('changed'),
+    'held for long, it is tried again, and no window hears of it',
+    [tries - before, told],
+  );
   Object.assign(fs, {renameSync, rmSync});
-  // as the page does after 10 s, and the pane each minute
+  Date.now = () => clock() + 9_000_000;
   const yes = await js<string>(m, "pane.stopped('notes')");
   say(
     yes === '' && !fs.existsSync(safe) && !fs.existsSync(`${safe}.parts`),
-    'once it is closed, the next save takes it away',
+    'once it is closed, the next try takes it away',
     [yes, fs.readdirSync(path.dirname(safe)).filter(f => f.includes('notes'))],
+  );
+  Date.now = clock;
+  const {problems} = await js<{problems: string[]}>(m, 'pane.view()');
+  say(
+    !problems.length && told.includes('changed'),
+    'and the windows are told that nothing is wrong anymore',
+    [problems, told],
   );
   t.app.exit(0);
 };

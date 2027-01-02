@@ -892,9 +892,11 @@ function start() {
    */
   const unsaved: Record<string, string[]> = {}; // for each kind, what went wrong the last time
   async function save(name?: string) {
-    const now = Object.entries(progress.kept).filter(
-      ([k, x]) => (!name || k === name) && x.isDue,
+    const its = Object.entries(progress.kept).filter(
+      ([k]) => !name || k === name,
     );
+    const now = its.filter(([, x]) => x.busy);
+    await Promise.all(its.map(async ([k, x]) => tidy(k, x)));
     if (!now.length) return [];
     const over = Promise.all(
       now.map(async ([k, x]) => {
@@ -911,6 +913,15 @@ function start() {
     tellSettings();
     if (problemsNow() !== before) tellAll();
     return now.flatMap(([k]) => unsaved[k] ?? []);
+  }
+  /**
+   * All of it is saved, and only the file that kept it on this computer meanwhile
+   * is still there, since a program holds it. No window has to know of a try.
+   */
+  async function tidy(k: string, x: {tidy: () => Promise<boolean>}) {
+    if (!(await x.tidy()) || !unsaved[k]?.length) return;
+    unsaved[k] = [];
+    tellAll();
   }
   const problemsNow = () => JSON.stringify(Object.values(unsaved).flat());
 

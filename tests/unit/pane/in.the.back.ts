@@ -578,6 +578,61 @@ void test('a program has the file on this computer open while a note is saved: t
   }
 });
 
+void test('a program that holds it for good is asked less and less, at last each ten minutes', async t => {
+  const d = folder(t);
+  const p = made(d);
+  const {notes: its} = p.kept;
+  await its.keep(C, note('a', 10));
+  const close = holds(t, its.safe);
+  await p.save();
+  const {rmSync} = fs;
+  let tries = 0;
+  t.mock.method(fs, 'rmSync', (f: string, o?: fs.RmOptions) => {
+    if (f === its.safe) tries++;
+    rmSync(f, o);
+  });
+  const from = Date.now();
+  let now = from;
+  t.mock.method(Date, 'now', () => now);
+  const at: number[] = [];
+  for (; now < from + 3_600_000; now += 10_000) {
+    const before = tries;
+    assert.equal(await its.tidy(), false);
+    if (tries > before) at.push((now - from) / 10_000);
+  }
+  assert.deepEqual(at, [0, 1, 3, 7, 15, 31, 63, 123, 183, 243, 303]);
+  close();
+  now += 600_000;
+  assert.equal(await its.tidy(), true);
+  assert.deepEqual(fs.readdirSync(path.join(d, 'here')), []);
+  assert.equal(await its.tidy(), false, 'there is nothing to do anymore');
+  assert.equal(its.pause, 10_000);
+});
+
+void test('a program that lets nobody read it either: the note is there once all the same', async t => {
+  for (const isNew of [false, true]) {
+    for (const html of ['ab', '']) {
+      const d = folder(t);
+      let p = made(d);
+      await p.kept.notes.keep(C, note('a', 10));
+      if (isNew) p = made(d); // what's in it was read at the start
+      const {notes: its} = p.kept;
+      const close = holds(t, its.safe);
+      const {readFileSync} = fs;
+      const read = t.mock.method(fs, 'readFileSync', (...a: unknown[]) => {
+        if (a[0] === its.safe) throw error('EBUSY');
+        return Reflect.apply(readFileSync, fs, a) as unknown;
+      });
+      await its.keep(C, note(html, 20, 10));
+      assert.equal((await p.save()).length, 1);
+      read.mock.restore();
+      assert.equal(typed(ended(t, d)), html);
+      close();
+      assert.deepEqual(p.saveNow(), []);
+    }
+  }
+});
+
 void test('with what is beside it open too, the note is there once after the pane closed', async t => {
   const d = folder(t);
   const p = made(d);

@@ -78,6 +78,10 @@ function joined(at: string, a: string, b: string) {
   }
 }
 
+/** ms between two tries with a file that's held: twice as long each time. */
+const SOONEST = 10_000;
+const LATEST = 600_000;
+
 /** What's beside the safe file while something is done during a write. */
 interface Apart<W> {
   /** The safe file that these are the parts of, and the one before it. */
@@ -148,6 +152,11 @@ class Kept<D extends object, C, W> {
    * taken away. A program can have it open.
    */
   isBehind = false;
+  /** When tidy() tries again, and how long it waits after that. */
+  next = 0;
+  pause = SOONEST;
+  /** What was in the safe file the last time: it can be held from reading too. */
+  there = '';
   /** What was done since those, to put it with them if they don't get there. */
   since: Record<string, C[]> = {};
   /** How many changes there were, and how many of them the safe file had. */
@@ -196,6 +205,7 @@ class Kept<D extends object, C, W> {
     } catch {
       return;
     }
+    this.there = text;
     try {
       its = JSON.parse(text);
     } catch {
@@ -250,11 +260,11 @@ class Kept<D extends object, C, W> {
   }
   /** What goes beside the safe file, when this goes in it. */
   private besides(text: string) {
-    let before = '';
+    let before = this.there;
     try {
       before = fs.readFileSync(this.safe, 'utf8');
     } catch {
-      /* there's none yet */
+      /* there's none yet, or it's held */
     }
     const its: Apart<W> = {before, of: text, parts: this.waits};
     return JSON.stringify(its);
@@ -340,7 +350,7 @@ class Kept<D extends object, C, W> {
       if (!isOld) {
         if (its) this.had = Math.max(this.had, made);
         if (its && !its.apart) this.noApart();
-        this.isBehind = false;
+        this.isRight(its?.text);
         return;
       }
     } catch (e) {
@@ -365,7 +375,7 @@ class Kept<D extends object, C, W> {
       } else {
         this.noSafe();
       }
-      this.isBehind = false;
+      this.isRight(its?.text);
     } catch (e) {
       try {
         whole(this.apart, this.instead());
@@ -374,6 +384,24 @@ class Kept<D extends object, C, W> {
       }
       throw e;
     }
+  }
+  /** The safe file is as it should be: this is in it, or it's gone. */
+  private isRight(text = '') {
+    this.there = text;
+    this.isBehind = false;
+    this.next = 0;
+    this.pause = SOONEST;
+  }
+  /**
+   * Try again to have it so, when nothing else waits. A program can hold it for
+   * good, so that's less and less often. Whether it's right now.
+   */
+  async tidy() {
+    if (this.busy || !this.isBehind || Date.now() < this.next) return false;
+    this.next = Date.now() + this.pause;
+    this.pause = Math.min(this.pause * 2, LATEST);
+    await this.safing.ask().catch(() => {});
+    return !this.isBehind;
   }
   private noSafe() {
     away(this.safe);
