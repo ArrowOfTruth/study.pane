@@ -58,7 +58,7 @@ If this repo ever becomes private, each run there uses up a free amount. The ful
 
 ## When a test fails
 
-Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. On GitHub it's `failed-tests.<job>`, for 14 days.
+Each try that fails has a folder of its own, so a second try never writes over the first: why it failed, what it had read, pictures of the screen, the logs, and the saved files ([`helpers/failures.py`](helpers/failures.py)). Here it's beside the run's other files, and the run names it at its end. That's all a run in windows leaves here: a test that passed leaves nothing. Every run has one folder, in `pane.tests/` in the computer's folder for temporary files ([`helpers/temporary.py`](helpers/temporary.py)), and first takes away every other one in which nothing changed for a day: also of another copy of the code, and also what's kept of a failed try. On GitHub it's `failed-tests.<job>`, for 14 days.
 
 The pictures of a test that passes are kept too, to see at a release which screens changed ([`tools/release/`](../tools/release/readme.md#every-screen-that-changed)). On a window, `shot` has them say the same each time. A new test on a tablet that takes a picture goes in a list in [`helpers/taken.py`](helpers/taken.py), and says so if it isn't.
 

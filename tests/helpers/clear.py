@@ -12,19 +12,20 @@ Run it when the work is finished, never while a test is running.
 Each run writes into its folder which copy of the code made it (made.by), since other copies may
 be at work on this computer, and their logs and pictures can't be made again.
 
-What goes: the logs, pictures, and copies of the made-up courses that each run puts in a folder of
-its own (tablet.tests.*, pane.tests.*, in the computer's folder for temporary files), a half-made
+What goes: each run's own folder, with its logs and pictures (in pane.tests/, in the computer's
+folder for temporary files: temporary.py), the same as they were named before 2027.01.01
+(tablet.tests.*, pane.tests.*, and with --everyone pane.<six letters>), a half-made
 copy of the made-up courses (made.up.<number>), what covered.py measured (covered), and, where AWAY
 is somewhere else (tools/common/where.py), the ones left in .study.pane from a run that didn't know
 that. What stays: made.up, build, program, and what has passed (tests/passed.json,
 pane.trial/tested.json). Nothing is ever removed by a guess: only by these names, and nothing that
 changed in the last 5 minutes (with --everyone: in the last day), since a run may still be writing
-there.
+there, and no folder that a run uses, however long nothing changed in it. Every run takes away
+what's older than a day in pane.tests/ by itself.
 """
 
 import os
 import re
-import shutil
 import sys
 import tempfile
 import time
@@ -32,16 +33,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/common'))
+from temporary import A_DAY, ALL, remove, runs, size
 from where import AWAY, MADE_BY, PANE, made_by
 
-LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first|\.failed)?')
+# since they say nothing of whose they are, those of the unit tests go only with --everyone
+LEFT = re.compile(r'(tablet|pane)\.tests\.\w+(\.first|\.failed)?|pane\.(?!update$)\w{6}')
 BUSY = 5 * 60
-A_DAY = 24 * 60 * 60
 
 
 def found(temp: Path, away: Path, home: Path) -> list[Path]:
     """Return what the tests left behind, in these three folders."""
-    out = [d for d in temp.iterdir() if LEFT.fullmatch(d.name)]
+    out = [*runs(temp), *(d for d in temp.iterdir() if LEFT.fullmatch(d.name))]
     if away.is_dir():
         out += [
             d
@@ -50,7 +52,7 @@ def found(temp: Path, away: Path, home: Path) -> list[Path]:
         ]
     if home.is_dir() and home.resolve() != away.resolve():
         out += [home / n for n in ('made.up', 'tests', 'build', 'covered') if (home / n).is_dir()]
-    return [d for d in out if d.is_dir() and not d.is_symlink()]
+    return [d for d in out if d.is_dir() and not (d.is_symlink() or d.is_junction())]
 
 
 def ours(d: Path, copy: Path) -> bool:
@@ -65,19 +67,6 @@ def ours(d: Path, copy: Path) -> bool:
             continue
         return os.path.normcase(os.path.normpath(said)) == os.path.normcase(copy)
     return False
-
-
-def size(d: Path) -> tuple[int, float]:
-    """How many bytes are in it, and when something in it last changed."""
-    n, last = 0, d.stat().st_mtime
-    for f in d.rglob('*'):
-        try:
-            s = f.stat()
-        except OSError:
-            continue
-        last = max(last, s.st_mtime)
-        n += s.st_size if f.is_file() else 0
-    return n, last
 
 
 def clear(
@@ -102,11 +91,12 @@ def clear(
         busy = [d for d, (_, last) in zip(all_, sizes, strict=False) if now - last < quiet]
         go = [d for d in all_ if d not in busy]
         if not look:
-            list(pool.map(lambda d: shutil.rmtree(d, ignore_errors=True), go))
+            used = [d for d, gone in zip(go, pool.map(remove, go), strict=True) if not gone]
+            go, busy = [d for d in go if d not in used], busy + used
     return (
         go,
         sum(n for d, (n, _) in zip(all_, sizes, strict=False) if d in go),
-        busy + ([] if look else [d for d in go if d.exists()]),
+        busy,
     )
 
 
@@ -117,6 +107,7 @@ def test() -> None:
         goes = [
             temp / 'tablet.tests.a1',
             temp / 'pane.tests.b2',
+            temp / ALL / 'windows.f6',
             temp / 'pane.tests.b2.first',  # it says nothing itself: b2 does
             away / 'made.up.77',
             away / 'covered',
@@ -126,12 +117,15 @@ def test() -> None:
             temp / 'pane.tests.d4',
             temp / 'pane.tests.d4.failed',
             temp / 'pane.tests.e5',  # it doesn't say whose it is
+            temp / 'pane.aB3xY9',  # nor does this one
             home / 'made.up',
         ]
         stays = [
             temp / 'tablet.tests',
             temp / 'my.tablet.tests.a1',
             temp / 'someone.else',
+            temp / 'tmpa1b2c3d4',  # Python's own name: it can be anyone's
+            temp / 'pane.update',
             away / 'made.up',
             away / 'made.up.pages',
             away / 'pane.trial',

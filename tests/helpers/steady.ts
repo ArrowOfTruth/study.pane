@@ -102,11 +102,12 @@ export const steadied = async (w: BrowserWindow) => {
     );
   }
   const css = await page.insertCSS(NO_CARET);
-  // the run's own folder and the made-up courses, by either of their names. At a
-  // first start there are no courses
-  const run = path.resolve(sure(process.env['PT_LOG']), '../..');
+  // this round's folder, the run's own, and the made-up courses, by either of
+  // their names. At a first start there are no courses
+  const round = path.resolve(sure(process.env['PT_LOG']), '../..');
   const folders: Array<readonly [string, string]> = [
-    [run, String.raw`C:\test`],
+    [round, String.raw`C:\test`],
+    [path.dirname(round), String.raw`C:\test`],
     [process.env['STUDY_PANE_COURSES'] ?? '', String.raw`C:\made.up`],
   ];
   const words = [...WORDS];
