@@ -119,11 +119,9 @@ internal class CompareActivity : AppCompatActivity() {
     bar.addView(where)
     bar.addView(next)
     if (ask != null) bar.addView(keep)
-    // a phone with much larger text has no room for the name, and its words need what there is
+    // a phone with much larger text needs all of the bar's width for these words
     if (Look.small(resources.configuration) && Look.needsTwo(resources.configuration)) {
-      name.visibility = View.GONE
       where.setPadding(0, 0, 0, 0)
-      where.layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f)
     }
     return bar
   }
