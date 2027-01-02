@@ -48,7 +48,7 @@ import {load as mapOf} from './maps.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
-import {Progress} from './progress.ts';
+import {Progress, isOwn} from './progress.ts';
 import * as snapshot from './snapshot.ts';
 import {Syncing} from './syncing/syncing.ts';
 import {REPO, Update} from './update.ts';
@@ -204,7 +204,7 @@ const makeSyncing = (
     using: where.HOME,
     near: beside,
     rules: {
-      its: p => p.startsWith(`${OURS}progress/devices/${me}/`),
+      its: isOwn(me),
       made: p =>
         p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`),
     },

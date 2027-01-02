@@ -52,16 +52,31 @@ const folderName = (s: string) =>
 const said = <D>(kind: Pick<Kind<D, never, never>, 'text'>, d: D) =>
   kind.text ? kind.text(d) : `${JSON.stringify(d, null, 1)}\n`;
 
+/** A device's own file, by its place in the courses' folder: [, device, name]. */
+const placed = (at: string) =>
+  /^study\.pane\/cloud\.sync\/progress\/devices\/([^/]+)\/([^/]+)\.json$/.exec(
+    at,
+  ) ?? [];
+/**
+ * Whether only the computer with this name writes the file at a place in the
+ * courses' folder. Not a second copy (cloud.ts, beside): nobody writes that one
+ * again, and taken away anywhere, it's meant.
+ */
+function isOwn(computer: string) {
+  const its = folderName(computer);
+  return (at: string) => {
+    const [, device, name = ''] = placed(at);
+    return device === its && !/\.copy\.\d+$/.test(name);
+  };
+}
+
 /**
  * One device's own file from two versions of it, a and b, as text. at: its place
  * in the courses' folder. Null when it isn't such a file, or when they can't be
  * joined: one makes no sense, or a newer version of the pane wrote it.
  */
 function joined(at: string, a: string, b: string) {
-  const [, me, name] =
-    /^study\.pane\/cloud\.sync\/progress\/devices\/([^/]+)\/([^/]+)\.json$/.exec(
-      at,
-    ) ?? [];
+  const [, me, name] = placed(at);
   if (!me || !name) return null;
   const kinds = Object.values(YOURS);
   const kind =
@@ -788,4 +803,4 @@ class Progress {
   }
 }
 
-export {Progress, joined};
+export {Progress, isOwn, joined};

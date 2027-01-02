@@ -1132,7 +1132,7 @@ class Cloud {
       fs.rmSync(had);
     } else if ((await hashNow(had)) !== was) {
       this.again = true;
-    } else if (this.its(p) || !(await this.written(had))) {
+    } else if (!(await this.written(had))) {
       fs.rmSync(had);
     } else {
       this.keeps(p, had);
