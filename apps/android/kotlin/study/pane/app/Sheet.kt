@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import android.util.Log
 import android.util.SparseArray
 import android.view.MotionEvent
@@ -153,24 +152,31 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     if (!isInking()) wet.clear()
     val isFirst = event.actionMasked == MotionEvent.ACTION_DOWN
     wet.hear(event, isMark = wasMark && !isFirst || isMark())
-    if (event.actionMasked == MotionEvent.ACTION_UP) main.postDelayed(lates, LATE)
+    if (event.actionMasked == MotionEvent.ACTION_UP) lates(LATE)
   }
 
   /** Says whether the library began a stroke when the pen came down then. */
   fun hasBegun(down: Long): Boolean = wet.began == down
 
+  private fun lates(after: Long) {
+    main.removeCallbacks(lates)
+    main.postDelayed(lates, after)
+  }
+
   /**
-   * Puts what the library still keeps half a second after the pen was lifted on its page.
+   * Puts what the library still keeps on its page, once the pen has rested for a moment.
    *
-   * Until it's there, no save has it, and nobody would know: it's seen all the same.
+   * Until it's there, no save has it, and nobody would know: it's seen all the same. The library
+   * hands all over by itself half a second after the last, so this waits a little longer. Never
+   * while you write: everything on the page is drawn again then, which takes long on a full one.
+   * The journal has each since the pen was lifted.
    */
   @Suppress("TooGenericExceptionCaught") // Google's library can, in any way. The next save says so
   private fun late() {
-    val first = if (isInking()) wet.first() else null
-    first ?: return
-    val left = first + LATE - SystemClock.uptimeMillis()
-    if (left > 0 || isApplyEditsInProgress) { // it would forget it
-      main.postDelayed(lates, left.coerceAtLeast(SOON))
+    if (!isInking() || !wet.isLeft()) return
+    val isResting = desk?.run { rest.isStill(LATE) } != false
+    if (!isResting || isApplyEditsInProgress) { // it would forget it
+      lates(SOON)
       return
     }
     try {
@@ -802,7 +808,7 @@ internal class Sheet : EditablePdfViewerFragment(), Lasso.Home {
     private const val TRIES = 100
 
     /** How long the library has to hand over a stroke once it's finished, in ms. */
-    private const val LATE = 500L
+    private const val LATE = 700L
 
     /** How long ago the pen has to be for a save beside the screen, in ms. */
     private const val NEAR = 2000L

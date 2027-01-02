@@ -1,7 +1,6 @@
 package study.pane.app
 
 import android.os.Build
-import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.annotation.RequiresExtension
 import androidx.ink.authoring.InProgressStrokeId
@@ -23,16 +22,11 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
     var isDone = false
       private set
 
-    /** When it was lifted. */
-    var end = 0L
-      private set
-
     /** Whether it's on its way to its page without the library. */
     var isGiven = false
 
     fun ends() {
       isDone = true
-      end = SystemClock.uptimeMillis()
     }
   }
 
@@ -107,6 +101,6 @@ internal class Wet(private val brush: WetStrokesViewTouchHandler) {
   /** Gives when the pen came down for it, until it's on its page. */
   fun down(id: InProgressStrokeId): Long? = downs[id]
 
-  /** Gives when the first was lifted that isn't on its way to its page yet, if there's one. */
-  fun first(): Long? = lines.firstOrNull { it.isDone && !it.isGiven }?.end
+  /** Says whether one is done that isn't on its way to its page yet. */
+  fun isLeft(): Boolean = lines.any { it.isDone && !it.isGiven }
 }
