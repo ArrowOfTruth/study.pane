@@ -285,6 +285,7 @@ internal class Inside : Instrumentation() {
         "elsewhere" to { on -> Meantime(on).places() },
         "gone" to { on -> Meantime(on, Meantime.SHORT).gone() },
         "closed" to { on -> Meantime(on).closed() },
+        "closed_pencil" to { on -> Meantime(on).closedOnPencil() },
         "gone_long" to { on -> Meantime(on, Meantime.LAST).gone() },
         "parts" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.READ) },
         "parts_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.READ) },

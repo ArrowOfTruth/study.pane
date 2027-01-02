@@ -105,19 +105,26 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
    * what was drawn since is put back from the journal.
    */
   fun closed() {
-    for (part in Held.Step.entries) {
+    for (part in PARTS) {
       during("one was drawn while $part was held up", part, isKept = true) {}
+      during("Undo was pressed while $part was held up", part, isKept = false) {
+        on.main { its.sheet.step(forward = false) }
+      }
+    }
+    fails()
+    ends()
+  }
+
+  /** The same with a pencil's stroke, which has to be cut into shapes once the screen is gone. */
+  fun closedOnPencil() {
+    for (part in PARTS) {
       during(
         what = "a pencil's while $part was held up",
         part = part,
         isKept = true,
         with = LEAD,
       ) {}
-      during("Undo was pressed while $part was held up", part, isKept = false) {
-        on.main { its.sheet.step(forward = false) }
-      }
     }
-    fails()
     ends()
   }
 
@@ -530,6 +537,9 @@ internal class Meantime(private val on: Inside, private val times: List<Long> = 
     /** The same in two parts, for what takes long. */
     val SHORT: List<Long> = TIMES.dropLast(1)
     val LAST: List<Long> = TIMES.takeLast(1)
+
+    /** The parts of a save, one after the other. */
+    private val PARTS = listOf(Held.Step.READ, Held.Step.APPLY, Held.Step.WRITE)
     private const val LONG = 300L
     private const val LENDS = "lends"
 

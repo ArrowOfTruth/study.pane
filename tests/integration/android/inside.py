@@ -160,6 +160,7 @@ INSIDE = [
             'gone',
             'gone_long',
             'closed',
+            'closed_pencil',
             'written',
             'written_long',
             'anew',
