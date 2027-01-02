@@ -268,6 +268,28 @@ void test('what is saved in between goes up with the rest, at any moment', async
   }
 });
 
+void test("the connection is cut while its own file is fetched: it's tried again, and the rest goes on", async t => {
+  for (const times of [1, Infinity]) {
+    const {drive, pc, before, now} = await two(t);
+    drive.put(`${T}/${MINE}`, Buffer.from(before), 1.8e12);
+    drive.put(`${T}/${COURSE}/new.md`, Buffer.from('new'), 1.8e12);
+    fs.writeFileSync(pc.at(`${COURSE}/mine.md`), 'mine');
+    const {id} = sure(drive.look(`${T}/${MINE}`));
+    const real = drive.download.bind(drive);
+    let n = 0;
+    t.mock.method(drive, 'download', async (...a: Parameters<typeof real>) => {
+      if (a[0] === id && n++ < times) throw new TypeError('terminated');
+      return real(...a);
+    });
+    const its = pc.sync();
+    await (times === 1 ? its : assert.rejects(its, /terminated/));
+    assert.equal(pc.text(`${COURSE}/new.md`), 'new');
+    assert.equal(drive.text(`${COURSE}/mine.md`), 'mine');
+    assert.equal(pc.text(MINE), now);
+    assert.equal(drive.text(MINE), times === 1 ? now : before);
+  }
+});
+
 void test("a second copy by OneDrive's own program in its folder isn't its own: taken away in OneDrive, it stays away", async t => {
   const {drive, pc, now} = await two(t);
   const copy = MINE.replace('.json', `-${ME}.json`);

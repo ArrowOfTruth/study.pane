@@ -889,81 +889,86 @@ class Cloud {
   }
 
   /**
+   * Download one file beside, and check it: what it is there now. Null when it
+   * didn't come, which is said then.
+   */
+  async gets(p: string, t: Item, part: string): Promise<Item | null> {
+    let why = '';
+    for (let n = 0; n < TRIES; n++) {
+      const now = n ? await this.patient(async () => this.drive.item(t.id)) : t;
+      try {
+        if (n || !(await this.beside(p, now, part))) {
+          await this.patient(async () =>
+            this.drive.download(now.id, part, () => this.stopped),
+          );
+        }
+      } catch (e) {
+        if (e instanceof Trouble || e instanceof Missing || this.stopped) {
+          throw e;
+        }
+        why = wordsOf(e);
+        continue;
+      }
+      if (
+        fs.statSync(part).size === now.size &&
+        (await hash(part)) === now.hash
+      ) {
+        return now;
+      }
+      why = 'came through damaged';
+    }
+    this.failed.push(`${p} (${why})`);
+    return null;
+  }
+
+  /**
    * Download one file beside, check it, and only then put it in place, as long
    * as nothing was written here since.
    */
   async fetch(p: string, t: Item, was: string | null) {
     const part = this.part();
     const up = this.file(p);
-    let why = '';
     try {
-      for (let n = 0; n < TRIES; n++) {
-        const now = n
-          ? await this.patient(async () => this.drive.item(t.id))
-          : t;
-        try {
-          if (n || !(await this.beside(p, now, part))) {
-            await this.patient(async () =>
-              this.drive.download(now.id, part, () => this.stopped),
-            );
-          }
-        } catch (e) {
-          if (e instanceof Trouble || this.stopped) throw e;
-          if (e instanceof Missing) {
-            this.again = true;
-            return;
-          }
-          why = wordsOf(e);
-          continue;
-        }
-        if (
-          fs.statSync(part).size !== now.size ||
-          (await hash(part)) !== now.hash
-        ) {
-          why = 'came through damaged';
-          continue;
-        }
-        // on the disk before it's in its place, with the time it has there
-        fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
-        await settled(part);
-        const seen = await this.still(p, was);
-        if (seen === false) {
-          this.again = !this.held(p);
-          if (this.held(p)) this.waits.push(p);
-          return;
-        }
-        fs.mkdirSync(path.dirname(up), {recursive: true});
-        const its = fs.statSync(part);
-        const next = atHand(part, up);
-        const had = seen && apart(up, seen);
-        let isIn = false;
-        try {
-          isIn = (!seen || !!had) && into(next, up);
-          if (isIn) this.placed = up;
-        } finally {
-          if (had && !fs.existsSync(up)) back(had, up);
-          fs.rmSync(next, {force: true});
-        }
-        if (had && fs.existsSync(had)) await this.older(p, had, was);
-        // it was written, or there's another one in its place just then
-        if (!isIn) {
-          this.again = true;
-          return;
-        }
-        this.known(p, now.hash, its);
-        delete this.state.asks[p];
-        this.came++;
-        // how long it was on its way
-        if (was !== null || t.time > this.began) {
-          this.late = {
-            path: p,
-            ms: Math.max(0, this.now() - t.time),
-            at: this.now(),
-          };
-        }
+      const now = await this.gets(p, t, part);
+      if (!now) return;
+      // on the disk before it's in its place, with the time it has there
+      fs.utimesSync(part, new Date(), new Date(now.time || this.now()));
+      await settled(part);
+      const seen = await this.still(p, was);
+      if (seen === false) {
+        this.again = !this.held(p);
+        if (this.held(p)) this.waits.push(p);
         return;
       }
-      this.failed.push(`${p} (${why})`);
+      fs.mkdirSync(path.dirname(up), {recursive: true});
+      const its = fs.statSync(part);
+      const next = atHand(part, up);
+      const had = seen && apart(up, seen);
+      let isIn = false;
+      try {
+        isIn = (!seen || !!had) && into(next, up);
+        if (isIn) this.placed = up;
+      } finally {
+        if (had && !fs.existsSync(up)) back(had, up);
+        fs.rmSync(next, {force: true});
+      }
+      if (had && fs.existsSync(had)) await this.older(p, had, was);
+      // it was written, or there's another one in its place just then
+      if (!isIn) {
+        this.again = true;
+        return;
+      }
+      this.known(p, now.hash, its);
+      delete this.state.asks[p];
+      this.came++;
+      // how long it was on its way
+      if (was !== null || t.time > this.began) {
+        this.late = {
+          path: p,
+          ms: Math.max(0, this.now() - t.time),
+          at: this.now(),
+        };
+      }
     } catch (e) {
       if (e instanceof Missing) {
         this.again = true;
@@ -999,31 +1004,28 @@ class Cloud {
   /**
    * Its own, and OneDrive has another one than the last that both had. An older
    * one that's back: this one goes up. What another computer with the same name
-   * did: nothing of either is lost, so both are put together here first, with a
-   * copy of what was here, and the next time through that goes up. Null: nothing
-   * more for now. A save that's on its way to the same place is done once more
-   * (whole.ts), with what's there by then.
+   * did, or this one before it was put back to an image: both are put together
+   * here first, with a copy of what was here, and the next time through that goes
+   * up. Null: nothing more for now. A save that's on its way to the same place is
+   * done once more (whole.ts), with what's there by then.
    */
   async meets(p: string, t: Item, weigh: Weigh): Promise<'up' | 'ask' | null> {
     const part = this.part();
     const f = this.file(p);
     try {
-      for (let n = 1; ; n++) {
-        const isHeard = await this.heard(p, async () =>
-          this.patient(async () =>
-            this.drive.download(t.id, part, () => this.stopped),
-          ),
-        );
-        if (!isHeard) return null;
-        if ((await hash(part)) === t.hash) break;
-        if (n === TRIES) {
-          this.failed.push(`${p} (came through damaged)`);
-          return null;
-        }
+      let came = null as Item | null;
+      const isHeard = await this.heard(p, async () => {
+        came = await this.gets(p, t, part);
+      });
+      if (!isHeard || !came) return null;
+      const other = fs.readFileSync(part);
+      if (new Quick().add(other).end() !== t.hash) {
+        this.again = true; // it changed there meanwhile
+        return null;
       }
       // from here on in one step, so nothing is saved in between
       const now = fs.readFileSync(f);
-      const its = weigh(p, now, fs.readFileSync(part));
+      const its = weigh(p, now, other);
       if (!its) return 'ask';
       if (its === 'here') {
         this.met.set(p, new Quick().add(now).end());
