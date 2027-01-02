@@ -104,6 +104,27 @@ class Screens(Case):
             i.save(f)
             self.assertEqual(len(self.changed()), want, dots)
 
+    def test_only_a_strip_is_in_a_group_of_its_own(self) -> None:
+        """One that's low, wide, and on a tablet: it's shown after all others, with why."""
+        low, wide = screens.STRIP, screens.WIDE
+        for name, size, want in (
+            (SCREENS[2], (wide, low), screens.ONLY),
+            (SCREENS[2], (wide, low + 1), 'changed'),
+            (SCREENS[2], (wide - 1, low), 'changed'),
+            (SCREENS[0], (wide, low), 'changed'),  # a window is drawn on another computer
+        ):
+            self.take('before', name, size=400)
+            self.take('now', name, size=400)
+            f = self.folder / f'took/now/{name}.png'
+            with Image.open(f) as i:
+                i.load()
+            i.paste('#000000', (50, 60, 50 + size[0], 60 + size[1]))
+            i.save(f)
+            self.assertEqual(self.changed(), [(name, want)], size)
+            self.assertEqual(screens.STRIPS in self.page(), want == screens.ONLY)
+            self.assertIn(f'after/{name}.webp', self.page())
+            self.take('now', name, size=400)
+
     def test_new_and_gone(self) -> None:
         """A new screen shows as new, and one that's no more as gone."""
         self.take('now', 'windows/look/new.one')

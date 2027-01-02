@@ -41,10 +41,21 @@ LEVEL = 8
 DOTS = 40
 EDGE = 32
 EDGES = 200
+# GitHub's virtual tablets draw without a graphics card, and parts of what was there before can
+# stay on a page then. Most are the same each time, so they don't show as a change, and neither
+# does a change under one. A low strip comes and goes by itself: up to STRIP dots high, and at
+# least WIDE dots wide. When nothing else differs, the screen is in a group of its own on the page
+# (ONLY). It's never left out, since a real change can be as low as that
+STRIP = 37
+WIDE = 300
+ONLY = 'only a strip'
 
 
 class Changed(NamedTuple):
-    """One screen: what happened to it, and where in the picture, as parts of it."""
+    """One screen: what happened to it, and where in the picture, as parts of it.
+
+    what: changed, new, gone, or only a strip (ONLY).
+    """
 
     name: str
     what: str
@@ -90,14 +101,17 @@ def pack(at: Path, to: Path) -> None:
     print(f'{len(its)} pictures, {to.stat().st_size / 1e6:.1f} MB')
 
 
-def differs(before: Path, now: Path) -> tuple[float, float, float, float] | None:
-    """Return where the second picture isn't the first, as parts of it, or None."""
+def differs(before: Path, now: Path) -> tuple[bool, tuple[float, float, float, float]] | None:
+    """Return where the second picture isn't the first, or None.
+
+    Whether that's as low and wide as a strip, and then the place, as parts of the picture.
+    """
     from PIL import Image, ImageChops  # noqa: PLC0415 - not every environment has it
 
     with Image.open(before) as x, Image.open(now) as y:
         a, b = x.convert('RGB'), y.convert('RGB')
     if a.size != b.size:
-        return 0, 0, 1, 1
+        return False, (0, 0, 1, 1)
     bands = ImageChops.difference(a, b).split()
     most = ImageChops.lighter(ImageChops.lighter(bands[0], bands[1]), bands[2])
     far = most.point([255 * (n > LEVEL) for n in range(256)])
@@ -108,7 +122,8 @@ def differs(before: Path, now: Path) -> tuple[float, float, float, float] | None
     if far.histogram()[255] <= (EDGES if only_edges else DOTS):
         return None
     w, h = a.size
-    return box[0] / w, box[1] / h, box[2] / w, box[3] / h
+    low = box[3] - box[1] <= STRIP and box[2] - box[0] >= WIDE
+    return low, (box[0] / w, box[1] / h, box[2] / w, box[3] / h)
 
 
 def compare(before: dict[str, Path], now: dict[str, Path]) -> list[Changed]:
@@ -119,8 +134,9 @@ def compare(before: dict[str, Path], now: dict[str, Path]) -> list[Changed]:
             out.append(Changed(n, 'gone'))
         elif n not in before:
             out.append(Changed(n, 'new'))
-        elif before[n].read_bytes() != now[n].read_bytes() and (box := differs(before[n], now[n])):
-            out.append(Changed(n, 'changed', box))
+        elif before[n].read_bytes() != now[n].read_bytes() and (its := differs(before[n], now[n])):
+            low, box = its
+            out.append(Changed(n, ONLY if low and n.startswith('tablet/') else 'changed', box))
     return out
 
 
@@ -149,6 +165,12 @@ def drawn(at: Path | None) -> dict[str, Path]:
     return its
 
 
+STRIPS = (
+    '<h2>Tablet and phone: only a strip is different</h2><p>In these, nothing but one low strip '
+    "across the page differs. It's most likely not the app: GitHub's virtual tablets draw without "
+    'a graphics card, and sometimes leave a strip of what was there before. A real change can be '
+    "as low as that, so they're shown too.</p>"
+)
 STYLE = """
 body { margin: 32px; font: 16px/1.5 'Segoe UI', sans-serif; color: #22313a; background: #f4f1ea; }
 h2 { margin-top: 48px; } h3 { margin: 32px 0 8px; }
@@ -179,7 +201,7 @@ def page(
     else:
         counts = ', '.join(
             f'{n} {what}'
-            for what in ('changed', 'new', 'gone')
+            for what in ('changed', 'new', 'gone', ONLY)
             if (n := sum(c.what == what for c in its))
         )
         out.append(f'<p>Since {html.escape(last)}: {counts}.</p>')
@@ -199,12 +221,16 @@ def page(
             f'<div class="its"><img src="{src}" alt="">{mark}</div></a></figure>'
         )
 
-    for where, device in WHERE.items():
-        here = [c for c in its if c.name.startswith(f'{where}/')]
+    groups = [
+        (f'<h2>{device}</h2>', [c for c in its if c.name.startswith(f'{x}/') and c.what != ONLY])
+        for x, device in WHERE.items()
+    ]
+    groups.append((STRIPS, [c for c in its if c.what == ONLY]))
+    for head, here in groups:
         if here:
-            out.append(f'<h2>{device}</h2>')
+            out.append(head)
         for c in here:
-            _, test, screen = c.name.split('/')
+            where, test, screen = c.name.split('/')
             # a drawing is for a screen that's there now
             drawing = drawings.get(c.name) or drawings.get(f'{where}/*/{screen}')
             figures = [
