@@ -28,7 +28,7 @@ const MOST = 4_000_000;
 const FEW = 10;
 
 /** Which line of b each line of a is, or -1: as many as can be, in order. */
-function same(a: readonly string[], b: readonly string[]) {
+export function same(a: readonly string[], b: readonly string[]) {
   const out = a.map(() => -1);
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) {
@@ -122,40 +122,119 @@ function rest(before: string | undefined, now: string) {
 const begun = (line: string) =>
   line.replace(/^((?:<[^>]*>)*)(?:\s|&nbsp;)+/, '$1');
 
+/** Words that stand together: on which new line, and where among its words. */
+type Row = readonly [line: number, from: number, to: number];
+/** Each new line's words, and undefined for one that's another line's. */
+type Rows = ReadonlyArray<ReadonlyArray<string | undefined>>;
+
+/** Where what's nobody's yet on a line begins and ends. */
+const endsOf = (row: ReadonlyArray<string | undefined>): Range => [
+  Math.max(
+    0,
+    row.findIndex(x => x !== undefined),
+  ),
+  row.findLastIndex(x => x !== undefined) + 1,
+];
 /**
- * New lines, without what was put on them from a line that's still here. moved:
- * whether all of a line's words are on them. If not, it was changed or taken
- * out, and they stay whole.
+ * Where all the words of a line that went stand together on a new one. Best is
+ * one with nothing else on it.
  */
-function without(were: readonly string[], now: readonly string[]) {
-  const all = now.map(x => tokens(x));
-  const flat = all.flat();
-  const taken = new Set<number>();
-  const moved = were.map(line => {
-    const words = tokens(line).filter(x => isWord(x));
-    const left = [...flat.keys()].filter(k => !taken.has(k));
-    // in the order they were, where that can be
-    const its = same(
-      words,
-      left.map(k => flat[k] ?? ''),
-    ).map(x => left[x] ?? -1);
-    const mine = new Set(its);
-    for (const [n, x] of words.entries()) {
-      if (its[n] !== -1) continue;
-      const k = left.find(y => flat[y] === x && !mine.has(y));
-      if (k === undefined) return false;
-      mine.add(k);
+function wholeOn(words: readonly string[], rows: Rows): Row | undefined {
+  let best: Row | undefined;
+  const size = (row: Row) => rows[row[0]]?.length ?? 0;
+  for (const [n, row] of rows.entries()) {
+    for (let at = 0; at + words.length <= row.length; at++) {
+      const its: Row = [n, at, at + words.length];
+      if (words.some((x, k) => row[at + k] !== x)) continue;
+      if (!best || size(its) < size(best)) best = its;
     }
-    for (const k of mine) taken.add(k);
-    return words.length > 0;
-  });
-  let n = 0;
-  const lines = all.map((line, k) => {
-    const stay = line.filter(() => !taken.has(n++));
-    if (stay.length === line.length) return now[k];
+  }
+  return best;
+}
+/**
+ * The same for a line that was cut, as by Enter, and maybe typed on: each part
+ * is at the start or the end of another line, the longest first. Null when
+ * that's not all of it.
+ */
+function partsOn(words: readonly string[], rows: Rows): Row[] | null {
+  const out: Row[] = [];
+  for (let done = 0; done < words.length;) {
+    let best: Row | undefined;
+    for (const [n, row] of rows.entries()) {
+      if (out.some(x => x[0] === n)) continue;
+      const [start, end] = endsOf(row);
+      const most = Math.min(words.length - done, end - start);
+      for (let size = most; size > (best ? best[2] - best[1] : 0); size--) {
+        const at = [start, end - size].find(x =>
+          row.slice(x, x + size).every((y, k) => y === words[done + k]),
+        );
+        if (at !== undefined) best = [n, at, at + size];
+      }
+    }
+    if (!best) return null;
+    out.push(best);
+    done += best[2] - best[1];
+  }
+  return out;
+}
+/** A line here that the other place doesn't have. */
+interface Gone {
+  readonly was: string;
+  /** It was taken out there, or put somewhere else, and not touched here. */
+  readonly isOut: boolean;
+  /** It was touched here. */
+  readonly isTouched: boolean;
+}
+/**
+ * New lines, and the lines here whose words went to them.
+ *   One that wasn't touched goes, when all of it is on a new line: that one can
+ * have been typed on. The words of one that was touched go from the new lines.
+ * But a sentence that only has the same words in it stays whole, so a word or
+ * two can be there twice.
+ */
+function without(were: readonly Gone[], now: readonly string[]) {
+  const all = now.map(x => tokens(x));
+  const rows: Array<Array<string | undefined>> = all.map(x =>
+    x.filter(y => isWord(y)),
+  );
+  const isGone = were.map(x => x.isOut);
+  const cut: Row[] = [];
+  // it has the line to itself, or is at one end of it and long enough to know
+  // it by
+  const isSure = ([line, from, to]: Row) => {
+    const row = rows[line] ?? [];
+    const [start, end] = endsOf(row);
+    const [isFirst, isLast] = [from === start, to === end];
+    const isLong = row.slice(from, to).join('').length > FEW;
+    return isLong ? isFirst || isLast : isFirst && isLast;
+  };
+  /** Whether the words of this line were found. */
+  const isFound = (n: number, {was, isTouched}: Gone) => {
+    const words = tokens(was).filter(x => isWord(x));
+    const one = wholeOn(words, rows);
+    const its = one ? [one] : (partsOn(words, rows) ?? []);
+    if (!its.length || !its.every(x => isSure(x))) return false;
+    for (const [line, from, to] of its) rows[line]?.fill(undefined, from, to);
+    if (one && !isTouched) isGone[n] = true;
+    if (!isGone[n]) cut.push(...its);
+    return true;
+  };
+  // one in the middle of a new line can be at its end once the others are found
+  let left = [...were.entries()].filter(([, x]) => isWord(wordsIn(x.was)));
+  for (let size = Infinity; left.length < size;) {
+    size = left.length;
+    left = left.filter(([n, x]) => !isFound(n, x));
+  }
+  const lines = all.map((line, n) => {
+    let word = 0;
+    const stay = line.filter(x => {
+      const at = isWord(x) ? word++ : -1;
+      return !cut.some(([k, from, to]) => k === n && at >= from && at < to);
+    });
+    if (stay.length === line.length) return now[n];
     return stay.some(x => isWord(x)) ? begun(stay.join('')) : undefined;
   });
-  return {moved, lines};
+  return {isGone, lines};
 }
 
 /**
@@ -210,12 +289,17 @@ export function together(
       bs.length === hs.length && bs.every((x, n) => mine[x] === hs[n]);
     if (knew && isAsItWas && !hs.includes(stays)) {
       // nothing was changed here
+      const from = new Set<number>();
       for (const x of ts) {
         const line = there[x] ?? '';
-        if (bs.some(y => isMadeFrom(y, line, bs.length === ts.length))) {
+        const y = bs.find(z => isMadeFrom(z, line, bs.length === ts.length));
+        if (y === undefined) isNew(line);
+        else {
+          from.add(y);
           out.push(line);
-        } else isNew(line);
+        }
       }
+      left.push(...bs.filter(y => its[y] === -1 && !from.has(y)));
       return;
     }
     const has = new Set(hs.map(x => here[x]));
@@ -268,15 +352,20 @@ export function together(
   }
   between([b, base.length], [h, here.length], [t, there.length]);
 
-  const {moved, lines} = without(
-    left.map(y => base[y] ?? ''),
+  // the ones that weren't touched here. When the other one had seen all there
+  // was, it took them out, or put them somewhere else
+  const all = left.map((y): Gone => {
+    const at = mine[y] ?? -1;
+    const isTouched = at === -1 || at === stays;
+    return {was: base[y] ?? '', isOut: knew && !isTouched, isTouched};
+  });
+  const {isGone, lines} = without(
+    all,
     fresh.map(x => String(out[x])),
   );
-  // the ones that were taken out there, and not touched here
   const gone = new Set<Line>(
-    knew ? left.filter((_, n) => !moved[n]).map(y => mine[y] ?? -1) : [],
+    left.filter((_, n) => isGone[n]).map(y => mine[y] ?? -1),
   );
-  gone.delete(stays);
   const news = new Map(fresh.map((x, n) => [x, lines[n]]));
   return out.flatMap((x, n) => {
     const line = news.has(n) ? news.get(n) : x;

@@ -19,7 +19,8 @@ const BLANK = line('<br>');
 /** How often this is in it. */
 const times = (text: string, what: string) => text.split(what).length - 1;
 /** A note's lines, as the page has them. */
-const linesOf = (html: string) => (html ? html.split(/(?<=<\/div>)/) : [BLANK]);
+const linesOf = (html: string) =>
+  html ? html.split(/(?<=<\/(?:div|ul)>)/) : [BLANK];
 
 type App = ReturnType<typeof app>;
 /**
@@ -40,13 +41,14 @@ function place(t: App, clock: () => number, meets = true) {
     const html = here.join('');
     return notes.empty(html) ? '' : html;
   };
-  const meet = (stays?: number) => {
+  const meet = () => {
     const n = page.note(C, DAY);
     const its = n && notes.news(on, n);
     if (!its) return;
+    // an empty note is kept as nothing, also when it's an empty list here
+    if (!on.html && !now()) here = [BLANK];
     here = together(linesOf(on.html), here, linesOf(its.now.html), {
       knew: its.knew,
-      ...(stays !== undefined && {stays}),
     }).map(x => (typeof x === 'number' ? sure(here[x]) : x));
     Object.assign(on, its.now);
   };
@@ -69,8 +71,8 @@ function place(t: App, clock: () => number, meets = true) {
     hears() {
       if (meets && !typedOn()) meet();
     },
-    save(stays?: number) {
-      if (meets && typedOn()) meet(stays);
+    save() {
+      if (meets && typedOn()) meet();
       if (!typedOn()) return '';
       const [last, sum] = [on.at, notes.sum(on.html)];
       on.html = now();
@@ -148,7 +150,7 @@ void test('what was typed in the same line at once is under it, without what bot
   a.type('main ');
   b.type('beside ');
   a.save();
-  b.save(0);
+  b.save();
   a.hears();
   const want = `${line('base beside ')}${line('main ')}`;
   assert.deepEqual([t.written(), a.now()], [want, want]);
@@ -198,42 +200,68 @@ void test('what is taken out or put right in one place stays so, when only that 
   }
 });
 
-void test('the computer says it has only seen what was in the file', () => {
-  const {add, join} = notes.KIND;
-  const change = (html: string, at: number, last: number) => ({
-    key: DAY,
-    note: {html: line(html), at, saw: {}},
-    last,
-    sum: notes.sum(last ? line('a') : ''),
-  });
-  // something got in the file while two saves waited: neither knew it
-  const waits = add(
-    add(undefined, change('a', 10, 0), 'pc'),
-    change('ab', 20, 10),
-    'pc',
-  );
-  const d: NotesFile = {
-    notes: {[DAY]: {html: line('other'), at: 5, saw: {}}},
-  };
-  join(d, waits, 'pc');
-  assert.equal(d.notes[DAY]?.html, [line('ab'), line('other')].join(BLANK));
-});
-
-void test("two copies of this device's file keep both texts, also when a page that had one types on", () => {
-  const d: NotesFile = {notes: {}};
-  for (const [x, at] of [
-    ['one', 40],
-    ['two', 70],
-  ] as const) {
-    notes.put(d, DAY, {html: line(x), at, saw: {}}, 'tab');
+void test('whatever one person does in two or three places, each shows what the last one did', () => {
+  const list = (items: string[]) =>
+    `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const itemsOf = (x: string) =>
+    x.match(/(?<=<li>)[^]*?(?=<\/li>)|(?<=<div>)[^]*(?=<\/div>)/g) ?? [];
+  for (let seed = 1; seed <= 1500; seed++) {
+    const t = app();
+    const clock = ticks();
+    let now = seed;
+    const any = (n: number) => (now = (now * 48_271) % 2_147_483_647) % n;
+    const all = Array.from({length: 2 + (seed % 2)}, () => place(t, clock));
+    let at = 0;
+    // what you see, and what you saw before each step
+    let lines = [BLANK];
+    const before: string[][] = [];
+    const said: string[] = [];
+    for (let n = 0; n < 25; n++) {
+      const what = any(12);
+      const k = any(lines.length);
+      const its = itemsOf(sure(lines[k])).filter(x => x !== '<br>');
+      const isList = lines[k]?.startsWith('<ul>');
+      const put = (items: string[]) =>
+        !items.length ? BLANK : isList ? list(items) : line(items.join(' '));
+      const words = its.join(' ').split(' ').filter(Boolean);
+      const word = telling(n);
+      const made = [...lines];
+      if (what < 3) made[k] = put([...its, word]);
+      else if (what < 4) made.splice(any(lines.length + 1), 0, line(word));
+      else if (what < 5) made.splice(k, 1);
+      else if (what < 6) made[k] = put(words.slice(0, -1));
+      else if (what < 7) {
+        words.splice(any(words.length + 1), 1, word);
+        made[k] = put(words);
+      } else if (what < 8) made[k] = line(word);
+      else if (what < 9) {
+        made[k] = isList
+          ? line(words.join(' '))
+          : list(its.length ? words : ['<br>']);
+      } else if (what < 10) lines = before.pop() ?? lines;
+      if (what < 9) {
+        before.push(lines);
+        lines = made.length ? made : [BLANK];
+      }
+      said.push(`${at} ${what}`);
+      sure(all[at]).write(lines);
+      if (what < 10 && any(2)) continue;
+      // you pause, or go to another one, which has it then
+      sure(all[at]).save();
+      const want = notes.empty(lines.join('')) ? '' : lines.join('');
+      for (const x of all) x.hears();
+      const shown = all.map(x => x.now());
+      const wrong = `${seed}: ${said.join(', ')}`;
+      assert.deepEqual(
+        shown,
+        all.map(() => want),
+        wrong,
+      );
+      assert.equal(t.written() ?? '', want, wrong);
+      if (any(2)) at = any(all.length);
+      lines = linesOf(want);
+    }
   }
-  const older = {html: line('older'), at: 60, saw: {}};
-  notes.KIND.both(d, {notes: {[DAY]: older}}, 'tab');
-  const had: Had[] = [[60, notes.sum(line('older'))]];
-  const note = {html: line('older on'), at: 80, saw: {tab: 60}};
-  notes.put(d, DAY, note, 'tab', had);
-  const want = ['older on', 'two', 'one'].map(x => line(x)).join(BLANK);
-  assert.equal(d.notes[DAY]?.html, want);
 });
 
 void test('the very same text typed in two places is there once', () => {
@@ -276,6 +304,42 @@ void test("what waits and isn't a note is kept aside, and never in the file", ()
     assert.ok(t.waiting['damaged']?.includes(JSON.stringify(waits)));
     assert.equal(t.waiting['notes'], '');
   }
+});
+
+void test('the computer says it has only seen what was in the file', () => {
+  const {add, join} = notes.KIND;
+  const change = (html: string, at: number, last: number) => ({
+    key: DAY,
+    note: {html: line(html), at, saw: {}},
+    last,
+    sum: notes.sum(last ? line('a') : ''),
+  });
+  // something got in the file while two saves waited: neither knew it
+  const waits = add(
+    add(undefined, change('a', 10, 0), 'pc'),
+    change('ab', 20, 10),
+    'pc',
+  );
+  const d: NotesFile = {notes: {[DAY]: {html: line('other'), at: 5, saw: {}}}};
+  join(d, waits, 'pc');
+  assert.equal(d.notes[DAY]?.html, [line('ab'), line('other')].join(BLANK));
+});
+
+void test("two copies of this device's file keep both texts, also when a page that had one types on", () => {
+  const d: NotesFile = {notes: {}};
+  for (const [x, at] of [
+    ['one', 40],
+    ['two', 70],
+  ] as const) {
+    notes.put(d, DAY, {html: line(x), at, saw: {}}, 'tab');
+  }
+  const older = {html: line('older'), at: 60, saw: {}};
+  notes.KIND.both(d, {notes: {[DAY]: older}}, 'tab');
+  const had: Had[] = [[60, notes.sum(line('older'))]];
+  const note = {html: line('older on'), at: 80, saw: {tab: 60}};
+  notes.put(d, DAY, note, 'tab', had);
+  const want = ['older on', 'two', 'one'].map(x => line(x)).join(BLANK);
+  assert.equal(d.notes[DAY]?.html, want);
 });
 
 void test('a page that read the whole note takes the place of all of it', () => {
@@ -353,6 +417,14 @@ void test('two that waited one after the other are there once, also when both al
   }
 });
 
+/**
+ * A word that's long enough to know a line by (together.ts, FEW), and like no
+ * other one.
+ */
+const telling = (n: number) =>
+  Array.from({length: 12}, (_, k) =>
+    String.fromCodePoint(97 + ((n * 7 + k * ((n % 11) + 2)) % 26)),
+  ).join('') + String(n);
 /** What ends the app, in the rounds below. */
 class Ended extends Error {}
 /**
@@ -406,11 +478,11 @@ function round(seed: number, count: number, meets: boolean) {
         for (const x of mine.splice(0)) kept.add(x);
         all[k] = open();
       } else if (what < 9) {
-        const word = `w${n}w `;
+        const word = `${telling(n)} `;
         its.type(word, any(5), !any(2));
         mine.push(word.trim());
       } else {
-        its.save(any(3) ? undefined : any(4));
+        its.save();
         for (const x of mine.splice(0)) kept.add(x);
         for (const x of all) if (any(3)) x.hears();
       }

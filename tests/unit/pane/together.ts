@@ -92,16 +92,12 @@ void test('what was added to a line is in the tags it was in', () => {
   assert.equal(added(line('ab'), line('cabd')), null, 'in two places');
 });
 
-void test('a line you type in stays, whatever the other one did to it', () => {
-  const [a = '', b = ''] = ['alpha', 'beta'].map(x => line(x));
-  const stays = {stays: 0};
-  assert.deepEqual(both([a, b], [a, b], [line('alpha on'), b], stays), [
-    a,
-    line('on'),
-    b,
-  ]);
-  assert.deepEqual(both([a, b], [a, b], [b], stays), [a, b]);
-  assert.deepEqual(both([a, b], [a, b], [b]), [b], 'without it, it goes');
+void test('a line that was typed on here stays, whatever the other one did to it', () => {
+  const [a, b, on] = [line('alpha'), line('beta'), line('alpha on')];
+  for (const there of [[b], [line('<br>'), b], [b, a]]) {
+    const all = both([a, b], [on, b], there);
+    assert.equal(all.filter(x => x === on).length, 1, all.join(''));
+  }
 });
 
 void test("nothing goes that the other one hadn't seen", () => {
@@ -112,30 +108,38 @@ void test("nothing goes that the other one hadn't seen", () => {
 });
 
 void test('words that only went to another line there are where they are here', () => {
-  const [a = '', b = '', c = ''] = ['alpha', 'beta', 'gamma'].map(x => line(x));
+  const [a = '', b = '', c = ''] = [
+    'alphabetical',
+    'beta',
+    'gammaradiation',
+  ].map(x => line(x));
   // all of a line
   assert.deepEqual(
-    both([a, b, c], [a, b, line('gamma one')], [line('beta two'), c, a]),
-    [a, line('beta two'), line('gamma one')],
+    both(
+      [a, b, c],
+      [a, b, line('gammaradiation one')],
+      [line('beta two'), c, a],
+    ),
+    [a, line('beta two'), line('gammaradiation one')],
   );
   // a part of one, as when both were typed on twice
-  const two = line('alpha two');
+  const two = line('alphabetical somethingelse');
   assert.deepEqual(
     both(
       [two, b],
-      [line('alpha two more'), b],
-      [line('alpha one'), b, line('two')],
+      [line('alphabetical somethingelse more'), b],
+      [line('alphabetical one'), b, line('somethingelse')],
     ),
-    [line('alpha two more'), line('one'), b],
+    [line('alphabetical somethingelse more'), line('one'), b],
   );
-  // and onto a line that was there already
+  // and onto a line that was there already, which only the other one touched
   assert.deepEqual(
     both(
       [two, c],
-      [line('alpha two more'), c],
-      [line('alpha one'), line('two gamma')],
+      [line('alphabetical somethingelse more'), c],
+      [line('alphabetical one'), line('somethingelse gammaradiation')],
     ),
-    [line('alpha two more'), c, line('one')],
+    [line('alphabetical somethingelse more'), line('one'), c],
   );
   // what was taken out there is no reason to take it out of what's new
   assert.deepEqual(
@@ -148,6 +152,88 @@ void test('words that only went to another line there are where they are here', 
   );
 });
 
+void test('words between those of two other lines are found too, whichever is first', () => {
+  // the third one went in front of the first, and something was typed after it
+  const [first, third] = ['alphabetical', 'gammaradiation'];
+  const base = [first, 'two', third].map(x => line(x));
+  const there = [line(`${third} ${first} deltawaves`), line('two')];
+  assert.deepEqual(both(base, base, there, {knew: false}), there);
+});
+
+void test('words that left a line nobody else changed are known on the new line too', () => {
+  const [a, b, c] = ['alphabetical', 'betamaximum', 'gammaradiation'];
+  const [d, x, y] = ['delta', ' typedhere', ' typedthere'];
+  const all = (...these: string[]) => these.map(z => line(z));
+  // the third one was typed on here, and put on the first one's line there
+  assert.deepEqual(
+    both(
+      all(`${a} ${b}`, d, c),
+      all(`${a} ${b}`, d, `${c}${x}`),
+      all(`${a} ${c}${y}`, b, d),
+    ),
+    all(`${a} ${y}`, b, d, `${c}${x}`),
+  );
+});
+
+void test('a sentence is never cut, though it has the words of a line that went', () => {
+  const ways: Array<
+    readonly [base: string[], here: string[], there: string[], want: string[]]
+  > = [
+    // in the middle of it, at its start, and at its end
+    [
+      ['heart', 'x'],
+      ['heart rate', 'x'],
+      ['x', 'the heart pumps blood'],
+      ['heart rate', 'x', 'the heart pumps blood'],
+    ],
+    [
+      ['heart', 'x'],
+      ['heart rate', 'x'],
+      ['x', 'heart pumps blood'],
+      ['heart rate', 'x', 'heart pumps blood'],
+    ],
+    [
+      ['heart', 'x'],
+      ['heart rate', 'x'],
+      ['x', 'see the heart'],
+      ['heart rate', 'x', 'see the heart'],
+    ],
+    // here and there in it
+    [
+      ['the valve opens'],
+      ['the valve opens first'],
+      ['when pressure rises the valve slowly opens again'],
+      [
+        'the valve opens first',
+        'when pressure rises the valve slowly opens again',
+      ],
+    ],
+    // the whole line went somewhere else, and its first word is in another one
+    [
+      ['the heart', 'x'],
+      ['the heart!', 'x'],
+      ['the kite', 'x', 'the heart'],
+      ['the heart!', 'the kite', 'x'],
+    ],
+    // it wasn't touched here, so it goes, and is where it was put there
+    [
+      ['a', 'heart', 'b'],
+      ['a', 'heart', 'b here'],
+      ['a', 'b', 'heart pumps'],
+      ['a', 'heart pumps', 'b here'],
+    ],
+  ];
+  for (const [base, here, there, want] of ways) {
+    const all = [base, here, there].map(x => x.map(y => line(y)));
+    const [b = [], h = [], t = []] = all;
+    assert.deepEqual(
+      both(b, h, t),
+      want.map(x => line(x)),
+      there.join(', '),
+    );
+  }
+});
+
 void test('with any two that were typed at once, each word is there once', () => {
   for (let seed = 1; seed <= 3000; seed++) {
     let now = seed;
@@ -156,7 +242,7 @@ void test('with any two that were typed at once, each word is there once', () =>
     const typed = (from: readonly string[], who: string) => {
       const out = [...from];
       for (let n = any(4); n > 0; n--) {
-        const word = `${who}${words.length}.`;
+        const word = `${who}${words.length}.longenough.`;
         const at = any(out.length + 1);
         words.push(word);
         const its = out[at];
@@ -166,8 +252,8 @@ void test('with any two that were typed at once, each word is there once', () =>
       return out;
     };
     const base = Array.from({length: any(6)}, (_, n) => {
-      words.push(`w${n}.`);
-      return line(`w${n}.`);
+      words.push(`w${n}.longenough.`);
+      return line(`w${n}.longenough.`);
     });
     const [here, there] = [typed(base, 'h'), typed(base, 't')];
     for (const knew of [true, false]) {
