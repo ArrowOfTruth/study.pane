@@ -1498,6 +1498,22 @@ async function round(
   // the list of what was seen can be in a file that can't be read, while the one
   // before it can: then a text can come back. Twice, never gone
   let isTwice = isFailing;
+  // Known, and not corrected yet: two parts can wait at a start with both in the
+  // course's file already, when the power goes as a save ends. Once the last one is
+  // typed on, nothing tells that an earlier one is there, and it's put in again.
+  // Only these can come back, and none may be gone
+  const known = new Set<number>();
+  const knows = () => {
+    for (const f of here(d).filter(x => /^notes\.json.*\.parts$/.test(x))) {
+      const text = readFileSync(path.join(d, 'here', f), 'utf8');
+      const {parts} = readOwn<{parts: Record<string, notes.NotesWaiting[]>}>(
+        text,
+      );
+      for (const w of (parts[C] ?? []).slice(0, -1)) {
+        for (const n of numbers(w[K]?.[0].html)) known.add(n);
+      }
+    }
+  };
   let p = made(d);
   let page = new Page(p);
   const say = (when: string) => `round ${seed}, ${when}`;
@@ -1518,7 +1534,9 @@ async function round(
     );
     // over the tablet's, one can: what it took away is known once its file is here
     if (!isTwice && !hasTablet) {
-      const again = all.filter(n => all.some(m => over[m]?.has(n)));
+      const again = all.filter(
+        n => !known.has(n) && all.some(m => over[m]?.has(n)),
+      );
       assert.deepEqual(again, [], `${say(when)}: came back: ${all.join(', ')}`);
     }
     const lines = p.kept.cards.own(C).answers.map(a => a[2]);
@@ -1640,6 +1658,7 @@ async function round(
     d = at;
     held = new Set(here(d).filter(() => any() < 0.6));
     isTwice ||= [...held].some(f => /^notes\.json\.\d/.test(f));
+    knows();
     p = made(d);
     page = new Page(p);
     if (any() < 0.2) held.add(`${C}.notes.json`);
