@@ -200,6 +200,30 @@ void test('what is taken out or put right in one place stays so, when only that 
   }
 });
 
+void test("while it can't be written, a place takes what the other one made of it", () => {
+  const t = app();
+  const clock = ticks();
+  const a = place(t, clock);
+  a.type('alpha');
+  a.save();
+  const b = place(t, clock);
+  t.full = true;
+  // the other one isn't told, since nothing was written
+  a.type(' bravo');
+  a.save();
+  b.type(' charlie');
+  b.save();
+  const want = `${line('alpha charlie')}${line('bravo')}`;
+  assert.equal(b.now(), want);
+  a.hears();
+  assert.equal(a.now(), want, 'and not also what it had itself');
+  a.write([line('alpha charlie'), line('bravo delta')]);
+  a.save();
+  t.full = false;
+  assert.equal(a.page.stopped('notes'), '');
+  assert.equal(t.written(), a.now());
+  assert.equal(t.written(), `${line('alpha charlie')}${line('bravo delta')}`);
+});
 void test('whatever one person does in two or three places, each shows what the last one did', () => {
   const list = (items: string[]) =>
     `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
@@ -246,6 +270,11 @@ void test('whatever one person does in two or three places, each shows what the 
       said.push(`${at} ${what}`);
       sure(all[at]).write(lines);
       if (what < 10 && any(2)) continue;
+      // now and then nothing can be written for a while
+      if (!any(5)) {
+        t.full = !t.full;
+        said.push(t.full ? 'full' : 'not full');
+      }
       // you pause, or go to another one, which has it then
       sure(all[at]).save();
       const want = notes.empty(lines.join('')) ? '' : lines.join('');
@@ -257,7 +286,11 @@ void test('whatever one person does in two or three places, each shows what the 
         all.map(() => want),
         wrong,
       );
-      assert.equal(t.written() ?? '', want, wrong);
+      if (!t.full) {
+        // what waited is tried again, as each time you stop
+        sure(all[at]).page.stopped('notes');
+        assert.equal(t.written() ?? '', want, wrong);
+      }
       if (any(2)) at = any(all.length);
       lines = linesOf(want);
     }

@@ -184,9 +184,18 @@ function put(
   // always later than what was there, whatever the clock says: that's how the
   // others know there's something new
   const at = Math.max(note.at, since, (was?.at ?? 0) + 1);
+  // With nothing of another page's left, it was made from all that was there.
+  // Those before it may never have been written: they waited, and it took their
+  // place
+  const last = Math.max(0, ...had.map(([typed]) => typed));
+  const allSeen = (there = 0) =>
+    last || there
+      ? seen(note.saw, {[device]: Math.max(last, there)})
+      : note.saw;
   if (!was) {
+    const saw = allSeen();
     d.notes[key] =
-      at > note.at ? noteOf([{...note, since: at}], at, note.saw) : note;
+      at > note.at ? noteOf([{...note, since: at}], at, saw) : {...note, saw};
     return d;
   }
   const mine = pieces(note);
@@ -216,8 +225,7 @@ function put(
   d.notes[key] = noteOf(
     [...(note.parts ? mine : mine.map(x => ({...x, since: at}))), ...rest],
     at,
-    // with nothing of another page's left, it was made from all that was there
-    rest.length ? seen(others, note.saw) : {...note.saw, [device]: was.at},
+    rest.length ? seen(others, note.saw) : allSeen(was.at),
   );
   return d;
 }
