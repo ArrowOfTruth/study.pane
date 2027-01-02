@@ -136,8 +136,8 @@ internal class Journal(
       if (its == null) unknown++
       if (early != null) this.early -= early
       if (its != null && early?.isJust(its) != true) {
-        wait(JournalEntry.Put(its))
-        if (early?.isKnown() == true) wait(early.gone())
+        val isNoted = wait(JournalEntry.Put(its))
+        if (isNoted && early?.isKnown() == true) wait(early.gone())
       }
     }
   }
@@ -228,6 +228,9 @@ internal class Journal(
   fun saved(file: PdfFingerprint, by: Any = this) {
     ask {
       if (by === owner) {
+    } catch (e: OutOfMemoryError) { // a save still has it, and the next may be smaller
+      Log.e("pane", "the journal has no memory left for that", e)
+      null
         wait(JournalEntry.Saved(file))
         write()
       }
@@ -338,9 +341,9 @@ internal class Journal(
       work()
       failure = null
     } catch (e: Exception) {
-      // It's tried each second, and a disk stays full for long: said once
-      if (failure?.message != e.message) Log.e("pane", "the journal isn't written", e)
-      failure = e
+      failed(e)
+    } catch (e: OutOfMemoryError) {
+      failed(IOException(e.message, e))
     } finally {
       unwritten = waiting.size
     }
@@ -357,6 +360,12 @@ internal class Journal(
       } finally {
         unwritten = waiting.size
       }
+  private fun failed(e: Exception) {
+    // It's tried each second, and a disk stays full for long: said once
+    if (failure?.message != e.message) Log.e("pane", "the journal isn't written", e)
+    failure = e
+  }
+
     }
     thread.execute(task)
     try {
@@ -366,8 +375,17 @@ internal class Journal(
     }
   }
 
-  private fun wait(entry: JournalEntry) {
-    waiting += Waiting(entry, JournalFormat.entry(entry))
+  /** Has it written next, and says whether there was the memory for it. */
+  private fun wait(entry: JournalEntry): Boolean {
+    val bytes =
+      try {
+        JournalFormat.entry(entry)
+      } catch (e: OutOfMemoryError) { // as above
+        Log.e("pane", "the journal has no memory left for that", e)
+        unknown++
+        return false
+      }
+    return waiting.add(Waiting(entry, bytes))
   }
 
   /** Gives these bytes, and then all that waits. */
