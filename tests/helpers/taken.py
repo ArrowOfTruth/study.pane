@@ -145,11 +145,16 @@ VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     'phone.onedrive.browser': (),
     'phone.update.text.normal': ((695, 125, 925, 185), (85, 185, 225, 240)),  # the version
     'phone.update.text.twice.as.large': ((490, 245, 925, 345), (85, 355, 345, 455)),
+    'phone.vid.whole': ((55, 335, 1025, 405),),  # which part of the vid was watched
+    'phone.vid.whole.wide': ((620, 210, 1840, 285),),
     'pinches.txtbk.after': ((1860, 490, 1920, 585),),  # as far as the fingers moved the page
     'pinches.wksht.after': ((1860, 100, 1920, 195),),
+    'reads.search': ((0, 74, 1920, 600),),  # as far as a finger moved the page
     'replaces': ((1070, 88, 1300, 130),),  # when it was replaced
+    'swatches.light': ((9, 1156, 260, 1192),),  # when it was saved, behind the box
     'vid.full': ((0, 0, 1920, 8),),  # which part of the vid was watched
     'vid.full.tab': ((0, 0, 1920, 8),),
+    'vid.page.2': ((1186, 1128, 1845, 1200),),  # how far it came in the seconds it played
 }
 # What says something else each time wherever it is, by how it begins. Whether a wksht is saved is
 # as wide as its words, so that's painted over as wide as the longest of them
