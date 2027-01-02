@@ -14,6 +14,8 @@ Reason: it corrects what could be lost: what you did on a computer could go from
 
 ### Fixed
 
+- android: Put the keyboard away when a color's code is typed and taken
+- android: Keep the keyboard away after you left a split screen while typing
 - backup: Say how many folders the nightly copy couldn't read
 - syncing: Don't fetch a file again and again when OneDrive's list of files is late
 - windows: Keep what a program writes in a file that the pane waits to replace
