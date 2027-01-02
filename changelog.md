@@ -15,6 +15,7 @@ Reason: it corrects what could be lost: words of a sentence could go from a note
 
 ### Fixed
 
+- notes: Have a note's lines once when it couldn't be written for a while
 - notes: Show a note once after the pane ended while it was being saved
 - notes: Leave the cursor where it is when a note changes in the other place
 - notes: Cut no words out of a sentence when a note is open in two places
