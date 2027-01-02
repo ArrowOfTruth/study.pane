@@ -1015,6 +1015,32 @@ def told_anew() -> None:
         ask_page(['Runtime.evaluate', {'expression': anew, 'awaitPromise': True}])
 
 
+def drawn_anew() -> None:
+    """Have Chrome draw all of the page that shows once more, as it is, for a picture that's kept.
+
+    When what's on a page moved, it sometimes leaves a strip of what was there, 33 dots high. On
+    GitHub's computers, without a graphics card, that was so in one to four of about 260 pictures,
+    and not always on the same screens. Whether a real device ever does it isn't known, so each
+    time this changes a picture, shot says where. For a moment the page gets a layer of its own,
+    and then not anymore, so nothing that was drawn before is used again. Nothing moves, and it
+    says the same.
+    """
+    anew = """document.visibilityState==='visible' && new Promise(done => {
+        const its = document.documentElement.style;
+        its.willChange = 'opacity';
+        its.opacity = '0.99';
+        setTimeout(() => {
+            its.willChange = its.opacity = '';
+            setTimeout(() => done(true), 200);
+        }, 200);
+    })"""
+    with contextlib.suppress(RuntimeError, ValueError, subprocess.TimeoutExpired):  # as above
+        ask_page(['Runtime.evaluate', {'expression': anew, 'awaitPromise': True}])
+
+
+memory.draws = drawn_anew
+
+
 def read_out[T](find: Callable[[], T | None], what: str, seconds: float = 20) -> T:
     """Wait until find has this from what Android reads out, and return that.
 

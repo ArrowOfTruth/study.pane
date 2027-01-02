@@ -17,8 +17,8 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from types import FunctionType
 
-from PIL import Image
-from taken import WHERE, found, places, steady
+from PIL import Image, ImageChops
+from taken import WHERE, differ, found, places, steady
 from where import EXE
 
 PANE = Path(__file__).resolve().parents[2]
@@ -48,6 +48,8 @@ class Memory:
 
     # What Android reads on the screen. kit.py knows how
     reads: Callable[[], str] = staticmethod(lambda: '')
+    # Has the page drawn once more, all of it. kit.py knows how
+    draws: Callable[[], None] = staticmethod(lambda: None)
 
     def __init__(self) -> None:
         """Start with nothing."""
@@ -435,7 +437,15 @@ def shot(name: str | None = None) -> Image.Image:
         if os.environ.get(WHERE, ''):
             # Android's own message over the app goes away after about 4 seconds
             until(lambda: ' text=' not in messages(), "Android's message going away", 15)
-        steady(i, screen_now).save(to)
+            before = screen_now()
+            memory.draws()
+            after = steady(screen_now(), screen_now)
+            after.save(to)
+            if differ(before, after):
+                box = ImageChops.difference(before, after).getbbox()
+                print(f'  {to.name}: drawn anew, it was different at {box}')
+        else:
+            steady(i, screen_now).save(to)
         if os.environ.get(WHERE, ''):
             found[to] = places(memory.reads())
     return i

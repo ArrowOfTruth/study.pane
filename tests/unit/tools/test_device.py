@@ -1,10 +1,13 @@
-"""Tests of tests/helpers/device.py: reading a file from the virtual tablet, without a tablet."""
+"""Tests of tests/helpers/device.py: reading a file, and a kept picture, without a tablet."""
 
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 from typing import override
 
 import device
 import kit
+from PIL import Image
 from standins import Case
 
 AT = '/data/data/study.pane.app/files/a wksht.pdf'
@@ -201,3 +204,54 @@ class StoodStill(Case):
         self.looks(IDLE + waits('glGenTextures_enc', 'Chrome_InProcGpuThread'))
         self.looks('')
         self.assertEqual(self.slept, [])
+
+
+class Kept(Case):
+    """A page that has a strip of what was there before, until it's drawn anew."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.at = tempfile.TemporaryDirectory()
+        self.addCleanup(self.at.cleanup)
+        self.color = 'red'
+        self.instead(device.tablet, out=Path(self.at.name), w=1920, h=1200)
+        self.instead(device.memory, draws=self.draws, reads=str)
+        self.instead(
+            device,
+            screen_now=lambda: Image.new('RGB', (64, 8), self.color),
+            messages=str,
+            small=lambda: False,
+            steady=lambda first, _: first,
+            os=SimpleNamespace(environ={}),
+        )
+
+    def draws(self) -> None:
+        """Draw it anew, without the strip."""
+        self.color = 'white'
+
+    def shown(self) -> tuple[object, object]:
+        """Return the first dot of what a test gets, and of the picture that's saved."""
+        got = device.shot('one')
+        with Image.open(Path(self.at.name) / 'one.png') as i:
+            return got.getpixel((0, 0)), i.getpixel((0, 0))
+
+    def test_what_is_compared_is_drawn_anew(self) -> None:
+        """The test itself still sees the moment it asked about."""
+        device.os.environ[device.WHERE] = self.at.name
+        self.assertEqual(self.shown(), ((255, 0, 0), (255, 255, 255)))
+        self.assertEqual(
+            self.printed.getvalue(),
+            '  one.png: drawn anew, it was different at (0, 0, 64, 8)\n',
+        )
+
+    def test_a_page_that_was_right_says_nothing(self) -> None:
+        """Only one that had a strip is in the log."""
+        device.os.environ[device.WHERE] = self.at.name
+        self.color = 'white'
+        self.shown()
+        self.assertEqual(self.printed.getvalue(), '')
+
+    def test_any_other_picture_is_as_it_is(self) -> None:
+        """Nothing is drawn for one that isn't compared."""
+        self.assertEqual(self.shown(), ((255, 0, 0), (255, 0, 0)))
