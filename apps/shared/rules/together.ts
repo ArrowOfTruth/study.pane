@@ -15,8 +15,6 @@ export type Line = number | string;
 export interface How {
   /** The other one was typed on from all that was known here. */
   readonly knew: boolean;
-  /** The line here that has to stay as it is: you're typing in it. */
-  readonly stays?: number;
 }
 
 /** Where a part of the lines is: from the first one until before the second. */
@@ -245,7 +243,7 @@ export function together(
   base: readonly string[],
   here: readonly string[],
   there: readonly string[],
-  {knew, stays = -1}: How,
+  {knew}: How,
 ): Line[] {
   const mine = same(base, here);
   const its = same(base, there);
@@ -287,7 +285,7 @@ export function together(
     }
     const isAsItWas =
       bs.length === hs.length && bs.every((x, n) => mine[x] === hs[n]);
-    if (knew && isAsItWas && !hs.includes(stays)) {
+    if (knew && isAsItWas) {
       // nothing was changed here
       const from = new Set<number>();
       for (const x of ts) {
@@ -326,7 +324,7 @@ export function together(
       }
       const [y = -1] = gone.splice(from, 1);
       const at = mine[y] ?? -1;
-      if (at !== -1 && at !== stays) {
+      if (at !== -1) {
         typed.set(at, line); // it wasn't touched here
         continue;
       }
@@ -356,7 +354,7 @@ export function together(
   // was, it took them out, or put them somewhere else
   const all = left.map((y): Gone => {
     const at = mine[y] ?? -1;
-    const isTouched = at === -1 || at === stays;
+    const isTouched = at === -1;
     return {was: base[y] ?? '', isOut: knew && !isTouched, isTouched};
   });
   const {isGone, lines} = without(
