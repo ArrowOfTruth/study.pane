@@ -40,7 +40,7 @@ This repo is public, so GitHub's standard computers are free, and do the heavy w
 4. **What could change your own programs or files is only tried on GitHub,** on a computer that's thrown away afterward, such as installing or removing an app.
 5. **What can't leave this computer is only tested here:** tests that need private files, other people's work, or a program or hardware GitHub doesn't have.
 6. **`main` takes nothing untested.**
-7. **Every push to a branch is checked by itself,** always by the same tests: the code checks, every unit test, a look for anything private, and every test inside the app. Nobody picks them.
+7. **Every push to a branch is checked by itself,** always by the same tests: the code checks, every unit test, a look for anything private, whether the packed pane opens at all, and every test inside the app. Nobody picks them.
 8. **The full set of tests runs on GitHub,** not here: every night when something changed, and once on the very commit that's released.
 9. **Tests that fail now and then are repeated there,** many at once. Only one that has to be watched up close is repeated here.
 10. **Only GitHub's standard computers are used.** The larger ones cost money in a public repo too.
