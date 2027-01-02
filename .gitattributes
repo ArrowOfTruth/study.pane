@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.mkv binary
+# Git keeps both sides' lines, so a merge never stops here. Its program then writes it anew (tools/release/changelog.py)
+changelog.md merge=union
