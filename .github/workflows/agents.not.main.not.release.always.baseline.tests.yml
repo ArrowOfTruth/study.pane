@@ -167,6 +167,9 @@ jobs:
         env:
           PANE_RAN: '${{ runner.temp }}/ran'
         run: mkdir -p "$PANE_RAN" && python tests/run.py unit pane update pages whole
+      - name: look for anything lost once the pane's syncing is ended at every step and started again
+        if: ${{ !cancelled() }} # both are told at once
+        run: python tests/run.py integration syncing every.step
       - name: check that the pane opens at all as it's packed, without installing it
         if: ${{ !cancelled() }} # both are told at once
         run: python tests/run.py smoke packed
@@ -178,6 +181,28 @@ jobs:
           path: '${{ runner.temp }}/ran'
           overwrite: true
           retention-days: 2
+
+  steps: # by itself, so the virtual tablets don't wait for it
+    name: 'the Android app, ended at every step of syncing and started again'
+    needs: had
+    if: needs.had.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PANE_AWAY: '${{ github.workspace }}/../away'
+    steps:
+      - name: get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: set up Python and Node, in the versions this commit has
+        uses: ./.github/actions/latest
+        with:
+          alone: 'true'
+      - name: set up Java and Android's tools
+        uses: ./.github/actions/android
+      - name: look for anything lost once the app's syncing is ended at every step and started again
+        run: python3 tests/run.py integration syncing app.every.step
 
   standards:
     name: 'check the code against the published standards'
@@ -306,7 +331,7 @@ jobs:
 
   mark: # GitHub lets main have a commit only with this mark. It's given when everything above passed at the first try, and no test was left out
     name: 'count the tests that passed, and mark the commit if that was every one'
-    needs: [had, scripts, rules, windows, standards, build, inside]
+    needs: [had, scripts, rules, windows, steps, standards, build, inside]
     if: ${{ !cancelled() && needs.had.outputs.passed != 'true' }} # one that a newer push ended has nothing to say
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -320,7 +345,7 @@ jobs:
           WENT: "${{ join(needs.*.result, ' ') }}"
         run: |
           echo "$WENT"
-          [ "$WENT" = 'success success success success success success success' ]
+          [ "$WENT" = 'success success success success success success success success' ]
       - name: get the code
         uses: actions/checkout@v7
         with:

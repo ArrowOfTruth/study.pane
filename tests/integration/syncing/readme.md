@@ -6,6 +6,8 @@ How the computer and the tablet sync, with a OneDrive in memory: [`syncing.ts`](
 python tests/run.py integration syncing
 ```
 
+[`every.step.ts`](every.step.ts) and [`EveryStep.kt`](shared/study/pane/sync/EveryStep.kt) end each of the two at every step and start it again: "Ended at every step" in [`../readme.md`](../readme.md).
+
 ## One table for both
 
 [`shared/decide.cases.json`](shared/decide.cases.json) says what has to be done with a file in every case: the one here, what both had the last time they were the same, and the one in OneDrive, each there or not and the same or not, and whose file it is. The computer's `decide()` ([`cloud.ts`](../../../apps/windows/syncing/cloud.ts)) and the tablet's `Rules.decide` ([`Rules.kt`](../../../apps/android/kotlin/study/pane/app/Rules.kt)) each have a unit test that asks it every row that's theirs: [`sync.cases.ts`](../../unit/pane/sync.cases.ts), which also says that no case is missing or there twice, and [`SyncCasesTest.kt`](../../unit/android/study/pane/app/SyncCasesTest.kt). **A rule that's changed is changed in the table**, and so on both sides, or marked with why not.

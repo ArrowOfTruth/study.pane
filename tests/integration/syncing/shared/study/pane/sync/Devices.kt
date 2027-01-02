@@ -12,8 +12,12 @@ import java.util.concurrent.atomic.AtomicInteger
 /** What a device's disk keeps besides files: each name's own settings. */
 internal typealias Disk = MutableMap<String, MutableMap<String, Any>>
 
-/** Three devices and OneDrive, with what you do on them. The checks are made with these. */
-internal open class Devices(private val name: String) {
+/**
+ * Three devices and OneDrive, with what you do on them. The checks are made with these.
+ *
+ * isStepped: whether each step of the app is told (Cloud.stepped).
+ */
+internal open class Devices(private val name: String, private val isStepped: Boolean = false) {
   /** OneDrive. */
   val cloud: Cloud = Cloud()
 
@@ -75,8 +79,10 @@ internal open class Devices(private val name: String) {
 
   private fun device(who: String, at: File, disk: Disk): Device {
     at.mkdirs()
+    val urls = app.toTypedArray()
+    val above = Devices::class.java.classLoader
     @Suppress("MissingUseCall") // its classes are used as long as the device is
-    val loader = URLClassLoader(app.toTypedArray(), Devices::class.java.classLoader)
+    val loader = if (isStepped) Stepped(urls, above) else URLClassLoader(urls, above)
     val types = arrayOf(String::class.java, File::class.java, Map::class.java, Cloud::class.java)
     val phone = loader.loadClass("study.pane.sync.Phone").getConstructor(*types)
     return phone.newInstance(who, at.canonicalFile, disk, cloud) as Device

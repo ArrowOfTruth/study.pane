@@ -38,6 +38,7 @@ from kit import (
     settle,
     shade,
     stamps,
+    stamps_on,
     still,
     tap,
     whole,
@@ -424,6 +425,34 @@ def dies() -> None:
         assert all(map(there, rows)), f'ended after {after} s, not all of it is there: {rows}'
     print('ended this long after leaving, in s, and whether the last line is there:', came)
     assert came[3], 'with all the time there is, what was written last is not there'
+
+
+def ends_unsaved() -> None:
+    """End the app a second after 20 strokes that no save has: all of them are there, once.
+
+    The disk has each one as the pen lifts, so it doesn't matter how the app ends. The first time
+    nothing of it has the time to do anything, and the second Android ends it as it does itself.
+    """
+    there = 0
+    for n, how in enumerate((f'kill -9 $(pidof {APP})', f'am force-stop {APP}')):
+        rows = [240 + 40 * k + 20 * n for k in range(20)]
+        opened()
+        pen(*(('p=0.5', (300, y), (900, y)) for y in rows), rest=0)
+        time.sleep(1)
+        app = sh(f'pidof {APP}').strip()
+        sh(how)
+        until(lambda app=app: has_ended(app), 'the end of the app')
+        its = stamps_on(saved()[0])
+        assert its == there, f'{its - there} of them were saved already, so this tries nothing'
+        opened()  # they're put back, and leaving saves them
+        page = leave()[0]
+        there += len(rows)
+        its = stamps_on(page)
+        assert its == there, f'ended with {how}: {its} strokes are there, and not {there}'
+        picture = look(page)
+        gone = [y for y in rows if ink(picture, (290, y - 8, 910, y + 8)) <= 40]
+        assert not gone, f'ended with {how}: these are gone: {gone}'
+    assert not sh(f'ls /data/data/{APP}/files/journal').split(), 'something is left in the journal'
 
 
 def eraser() -> None:

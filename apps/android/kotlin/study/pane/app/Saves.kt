@@ -71,6 +71,9 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
   /** Whether a save was asked for meanwhile. */
   private var isAsked = false
 
+  /** Whether strokes were put back that the file doesn't have, and the library may not show yet. */
+  private var isOwing = false
+
   /** Says whether one is under way, or about to be. */
   fun isBusy(): Boolean = isWriting || after != null
 
@@ -81,7 +84,11 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
    * that takes too long to wait for.
    */
   fun isUnderWay(): Boolean =
-    isBusy() || isWaking || main.hasCallbacks(again) || fails <= FEW && main.hasCallbacks(later)
+    isBusy() ||
+      isWaking ||
+      main.hasCallbacks(again) ||
+      fails <= FEW && main.hasCallbacks(later) ||
+      screen.isDestroyed && desk.sheet.isShading() // it's on its way to the journal
 
   /** Says whether everything is in the file. */
   fun isDone(): Boolean = !isBusy() && !isUnsaved
@@ -92,7 +99,11 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val sheet = desk.sheet
     // Not only once there's something to save: a page you turn to would stay empty
     if (!sheet.isGone()) sheet.show() else if (!isBusy()) wake()
-    if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) return
+    desk.paper.again()
+    if (!sheet.isChanged() && !desk.isOnItsWay() && !isUnsaved) {
+      if (!isBusy() && sheet.undo?.isBusy == false) desk.paper.emptied()
+      return
+    }
     val now = SystemClock.uptimeMillis()
     if (firstInk == 0L) firstInk = now
     val isPause = desk.rest.isStill(PAUSE) && desk.rest.isAway(HOVER)
@@ -100,8 +111,18 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     if (isPause || isLate) {
       save()
     } else if (!isWriting) {
+      // What it began to read before they were there can come later than they do. Never right
+      // before
+      // a save: the library can fail to do both at once
+      if (isOwing) sheet.undo?.reads()
       ground.say(screen.getString(R.string.not_saved))
     }
+  }
+
+  /** Hears that strokes were put back on the pages that the file doesn't have: it's to be saved. */
+  fun owes() {
+    isUnsaved = true
+    isOwing = true
   }
 
   /** Has what was saved go to OneDrive. */
@@ -125,6 +146,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       return
     }
     if (!sheet.isChanged() && !isUnsaved) {
+      if (undo != null) desk.paper.emptied()
       val its = after
       after = null
       its?.invoke()
@@ -258,6 +280,7 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     val paper = desk.paper
     isWriting = false
     isUnsaved = false
+    isOwing = false
     failure = null
     firstInk = 0
     calm()
@@ -307,10 +330,22 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
       if (!screen.isFront && fails == 0) Sync.kick(screen, all = false)
     }
     retry()
+    if (screen.isDestroyed) keeps()
     val isLeaving = after != null
     after = null
     val isThere = !screen.isFinishing && !screen.isDestroyed
     if (isLeaving && !isAsking && isThere) ask(error)
+  }
+
+  /**
+   * Puts what was drawn while that save went on on its page, though the screen is gone.
+   *
+   * The journal has it from then on. No save comes anymore if you closed the wksht, so it would be
+   * gone otherwise.
+   */
+  private fun keeps() {
+    val wrong = wrong { desk.sheet.give(isAll = true) }
+    if (wrong != null) Log.e(TAG, "what was drawn during the save isn't kept", wrong)
   }
 
   private fun ask(error: Throwable) {
@@ -349,8 +384,8 @@ internal class Saves(private val desk: Desk, private val ground: Ground) {
     private const val SOON = 50L
     private const val WAITS = 200
 
-    /** After how many of these a stroke is no longer waited for, but put on its page: 2 seconds. */
-    private const val INK = 40
+    /** After how many of these a stroke is no longer waited for: half a second, as in Sheet. */
+    private const val INK = 10
 
     private const val MODE =
       ParcelFileDescriptor.MODE_READ_WRITE or

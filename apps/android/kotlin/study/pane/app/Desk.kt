@@ -50,6 +50,7 @@ internal class Desk(
 
   val lasso: Lasso = Lasso(screen, sheet)
   val rub: Rub = Rub(screen, sheet, lasso)
+  val lifted: Lifted = Lifted(lasso, journal = { paper.journal }, brush = sheet::brush)
   val hand: Hand = Hand(sheet, this)
   val pens: Pens =
     Pens(
@@ -333,6 +334,7 @@ internal class Desk(
 
   /** Lets go of everything. */
   fun close() {
+    hand.goes() // what the pen drew while a save went on has no page to wait for anymore
     if (screen.isFinishing) saves.calm() // or a save that failed is still to be tried again
     sheet.close()
     over?.close()

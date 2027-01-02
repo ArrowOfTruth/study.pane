@@ -43,6 +43,9 @@ import kotlin.reflect.KClass
 internal class Inside : Instrumentation() {
   private var name = ""
 
+  /** What a test found out, for the run's log. */
+  private val found = CopyOnWriteArrayList<String>()
+
   /** What waits for a screen that's made: its kind, and where it's put. */
   private val awaited = CopyOnWriteArrayList<Pair<Class<*>, CompletableFuture<Activity>>>()
 
@@ -74,7 +77,16 @@ internal class Inside : Instrumentation() {
         Log.getStackTraceString(e)
       }
     SystemClock.sleep(ENOUGH)
-    finish(Activity.RESULT_OK, Bundle().apply { putString("said", said) })
+    val its = Bundle()
+    for ((n, one) in found.withIndex()) its.putString("found.$n", one)
+    its.putString("said", said)
+    finish(Activity.RESULT_OK, its)
+  }
+
+  /** Has the run's log say this, also when the test passes: a number, such as how long it took. */
+  fun tells(what: String) {
+    Log.i("pane", what)
+    found += what
   }
 
   /** Does this on the main thread, and gives what came of it. */
@@ -285,6 +297,7 @@ internal class Inside : Instrumentation() {
         "elsewhere" to { on -> Meantime(on).places() },
         "gone" to { on -> Meantime(on, Meantime.SHORT).gone() },
         "closed" to { on -> Meantime(on).closed() },
+        "closed_pencil" to { on -> Meantime(on).closedOnPencil() },
         "gone_long" to { on -> Meantime(on, Meantime.LAST).gone() },
         "parts" to { on -> Meantime(on, Meantime.SHORT).parts(Held.Step.READ) },
         "parts_long" to { on -> Meantime(on, Meantime.LAST).parts(Held.Step.READ) },
@@ -299,6 +312,51 @@ internal class Inside : Instrumentation() {
         "handing" to { on -> Handing(on).parts() },
         "raced" to { on -> Handing(on).races() },
         "resized" to { on -> Handing(on).real() },
+        "giving_soon" to { on -> Giving(on).soon() },
+        "journal_lands" to { on -> Journaling(on).lands() },
+        "journal_unsure" to { on -> Journaling(on).unsure() },
+        "journal_fails" to { on -> Journaling(on).failing() },
+        "journal_pens" to { on -> Journaling(on).pens() },
+        "journal_slow" to { on -> Journaling(on).slowly() },
+        "journal_button" to { on -> Journaling(on).button() },
+        "journal_cut" to { on -> Journaling(on).cut() },
+        "journal_lifted" to { on -> Leaving(on).lifted() },
+        "journal_goes" to { on -> Leaving(on).goes() },
+        "journal_without" to { on -> Leaving(on).without() },
+        "journal_stayed" to { on -> Journaling(on).stayed() },
+        "journal_edge" to { on -> Journaling(on).overEdge() },
+        "journal_words" to { on -> Journaling(on).aroundWords() },
+        "journal_writing" to { on -> Journaling(on).whileWriting() },
+        "journal_late" to { on -> Journaling(on).late() },
+        "journal_late_next" to { on -> Journaling(on).lateOnNext() },
+        "journal_late_unsaved" to { on -> Journaling(on).lateUnsaved() },
+        "journal_marks" to { on -> Journaling(on).twoMarks() },
+        "journal_late_turned" to { on -> Journaling(on).lateTurned() },
+        "journal_late_home" to { on -> Journaling(on).lateFromHome() },
+        "journal_refused" to { on -> Journaling(on).refused() },
+        "journal_another" to { on -> Journaling(on).another() },
+        "rounds_1" to { on -> Rounds(on, number = 1).run() },
+        "rounds_2" to { on -> Rounds(on, number = 2).run() },
+        "rounds_3" to { on -> Rounds(on, number = 3).run() },
+        "ends_resting" to { on -> Crashed(on).run(Crashed.Moment.RESTING) },
+        "ends_lifted" to { on -> Crashed(on).run(Crashed.Moment.LIFTED) },
+        "ends_drawn" to { on -> Crashed(on).run(Crashed.Moment.DRAWN) },
+        "ends_waiting" to { on -> Crashed(on).run(Crashed.Moment.WAITING) },
+        "ends_program" to { on -> Crashed(on).run(Crashed.Moment.PROGRAM) },
+        "ends_failed" to { on -> Crashed(on).run(Crashed.Moment.FAILED) },
+        "ends_untold" to { on -> Crashed(on).run(Crashed.Moment.UNTOLD) },
+        "ends_writing" to { on -> Crashed(on).run(Crashed.Moment.WRITING) },
+        "ends_writing_only" to { on -> Crashed(on).only(Crashed.Moment.WRITING) },
+        "ends_written" to { on -> Crashed(on).run(Crashed.Moment.WRITTEN) },
+        "ends_written_only" to { on -> Crashed(on).only(Crashed.Moment.WRITTEN) },
+        "ends_named" to { on -> Crashed(on).run(Crashed.Moment.NAMED) },
+        "ends_named_only" to { on -> Crashed(on).only(Crashed.Moment.NAMED) },
+        "ends_placed" to { on -> Crashed(on).run(Crashed.Moment.PLACED) },
+        "ends_placed_only" to { on -> Crashed(on).only(Crashed.Moment.PLACED) },
+        "ends_over" to { on -> Crashed(on).run(Crashed.Moment.OVER) },
+        "ends_over_only" to { on -> Crashed(on).only(Crashed.Moment.OVER) },
+        // No test by itself, but the second half of each of those
+        "back" to { Crashed(it).back() },
       )
 
     /** Long enough for what ran to be written down (Measure). */
