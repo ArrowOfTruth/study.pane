@@ -10,6 +10,7 @@ import {pathToFileURL} from 'node:url';
 import {folder, started} from './own.folder.ts';
 import type {ProgressFile} from '../../apps/shared/rules/rules.ts';
 import {hasFields, readOwn, sure} from '../../apps/shared/rules/sure.ts';
+import {isWriting} from '../../apps/windows/whole.ts';
 import type {Kind} from '../../apps/windows/window.ts';
 import type {Given, Something, WindowTest} from './window.kit.ts';
 
@@ -183,7 +184,8 @@ const until: Given['until'] = async <T>(f: () => T, ms = 15_000) => {
   return null;
 };
 // calm(): until nothing in any window changes any more, and nothing the pages
-// asked the pane for is still under way. On a slow computer that takes longer,
+// asked the pane for is still under way: also not what it still saves in the
+// back, since a test reads the file next. On a slow computer that takes longer,
 // on a fast one a tenth of a second. While a vid plays there is always
 // something that changes, so then it's about a second. Only what has to stay
 // the same for a while still takes wait(ms).
@@ -297,7 +299,12 @@ const calm = async (most = 8000) => {
     );
     const now = JSON.stringify(all);
     if (now.includes(',plays,')) most = Math.min(most, 1200);
-    if (!busy && now === was && !all.some(w => w?.includes(null))) {
+    if (
+      !busy &&
+      !isWriting() &&
+      now === was &&
+      !all.some(w => w?.includes(null))
+    ) {
       if (++same === 3) return true;
     } else {
       same = 0;

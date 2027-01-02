@@ -67,22 +67,22 @@ void test("what's chosen wins over course.json, a new course takes none that is 
   assert.deepEqual(dates.colors([c('a', 1)], null), {a: 1});
 });
 
-void test('the newest choice of each list counts on every device, whatever order they are read in', t => {
+void test('the newest choice of each list counts on every device, whatever order they are read in', async t => {
   const d = folder(t);
   const a = new Progress(d, 'pc');
   const b = new Progress(d, 'laptop');
   const now = (p: Progress) => gather(p.kept.colors.all(ALL).files);
-  const choose = (
+  const choose = async (
     p: Progress,
     list: ColorsChange['list'],
     is: ColorsChange['is'],
     at: number,
   ) => {
-    assert.equal(p.kept.colors.keep(ALL, {list, is, at}), '');
-    assert.deepEqual(p.save(), []);
+    assert.equal(await p.kept.colors.keep(ALL, {list, is, at}), '');
+    assert.deepEqual(await p.save(), []);
   };
-  choose(a, 'courses', {[C]: 4}, 1000);
-  choose(b, 'items', [2, 1, 3, 4, 5, 6], 2000);
+  await choose(a, 'courses', {[C]: 4}, 1000);
+  await choose(b, 'items', [2, 1, 3, 4, 5, 6], 2000);
   for (const p of [a, b]) {
     const g = now(p);
     assert.deepEqual(
@@ -91,15 +91,15 @@ void test('the newest choice of each list counts on every device, whatever order
       'each list by itself',
     );
   }
-  choose(b, 'courses', {[C]: 5}, 3000);
+  await choose(b, 'courses', {[C]: 5}, 3000);
   assert.equal(sure(sure(now(a).courses).is)[C], 5);
-  choose(a, 'courses', {[C]: 6}, 2500);
+  await choose(a, 'courses', {[C]: 6}, 2500);
   assert.equal(
     sure(sure(now(a).courses).is)[C],
     5,
     'an older one changes nothing',
   );
-  choose(a, 'courses', null, 4000);
+  await choose(a, 'courses', null, 4000);
   assert.equal(sure(now(b).courses).is, null, 'put back');
   const [x, y] = [
     [1, 2],

@@ -16,7 +16,7 @@ import zlib from 'node:zlib';
 import {named} from './courses.ts';
 import type {KindOf} from './courses.ts';
 import {KINDS as FILE_OF_KINDS} from './where.ts';
-import {copied, wholeNew} from './whole.ts';
+import {copied, wholeNewLater} from './whole.ts';
 import type {
   Added,
   ChoiceOfKind,
@@ -806,7 +806,7 @@ async function put(
     // another may take the name just then
     let isIn = false;
     while (!isIn) {
-      isIn = wholeNew(
+      isIn = await wholeNewLater(
         free(device, at => path.join(list, `${at}.json`)),
         text,
       );

@@ -9,7 +9,7 @@ import type {
 } from '../../../apps/shared/rules/list.ts';
 import type {SheetPage} from '../../../apps/shared/rules/rules.ts';
 import {sure} from '../../../apps/shared/rules/sure.ts';
-import {V, assert, rules, standIn} from '../../helpers/unit.kit.ts';
+import {C, V, assert, rules, standIn} from '../../helpers/unit.kit.ts';
 
 void test('watched parts join, and share counts only what was played', () => {
   assert.deepEqual(
@@ -203,4 +203,17 @@ void test('a book keeps your place in a section, and the one to go on with is th
     ),
     [4, 0],
   );
+});
+
+void test('sittings that are put in a file twice are there once', () => {
+  const its = (n: number) => ({id: 'vid:1', start: String(n), seconds: 9});
+  for (const put of ['join', 'both'] as const) {
+    const d = {...rules.KIND.blank(C), log: [its(1)]};
+    const more = {...rules.KIND.blank(C), log: [its(1), its(2)]};
+    for (let n = 0; n < 2; n++) {
+      if (put === 'join') rules.KIND.join(d, more, 'pc');
+      else rules.KIND.both(d, more, 'pc');
+    }
+    assert.deepEqual(d.log, [its(1), its(2)], put);
+  }
 });

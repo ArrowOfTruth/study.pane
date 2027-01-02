@@ -271,7 +271,7 @@ void test('a day picked on the tablet shows there at once, reaches the computer,
   put(path.join(d, 'devices/tab', `${C}.json`), tab.files[C]);
   assert.equal(pc.get(C).of(R).planned, '2027-02-04');
   pc.change(C, R, {planned: '2027-02-06'});
-  pc.save();
+  await pc.save();
   const s = pc.get(C).of(R);
   tab.snap = snapshot({planned: s.planned, plannedSet: s.set.planned});
   assert.equal((await tab.item()).planned, '2027-02-06');
@@ -396,8 +396,8 @@ void test('each kind of what is yours is kept the same way on the tablet as on a
       string,
       Pick<Progress['kept']['progress'], 'keep'>
     > = pc.kept;
-    sure(its[name]).keep(C, change[name]);
-    pc.save();
+    await sure(its[name]).keep(C, change[name]);
+    await pc.save();
     assert.equal(
       tab.files[C + kind.ext],
       fs.readFileSync(
