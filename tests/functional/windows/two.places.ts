@@ -13,6 +13,7 @@ type Step =
   | readonly [what: 'type' | 'press', text: string]
   | readonly [what: 'key', name: 'Enter' | 'Backspace']
   | readonly [what: 'wait' | 'go', n: number]
+  | readonly [what: 'full', isIt: boolean]
   | readonly [what: 'caret', line: number, letters?: number]
   | readonly [what: 'select', line: number, from?: number, to?: number];
 
@@ -36,6 +37,7 @@ async function does(
     else if (what === 'press') two.press(at, a);
     else if (what === 'key') await two.key(a);
     else if (what === 'wait') await two.tick(a);
+    else if (what === 'full') two.full(a);
     else if (what === 'caret') two.caret(at, a, step[2]);
     else if (what === 'select') two.select(at, a, step[2], step[3]);
     else if (what === 'go') {
@@ -59,6 +61,13 @@ async function does(
 }
 
 const PAUSE: Step = ['wait', 1500];
+/** Nothing can be written from then on. */
+const FULL: Step = ['full', true];
+/** And then it can be, and what waited is. */
+const ROOM: readonly Step[] = [
+  ['full', false],
+  ['wait', 11_000],
+];
 /** What's done, from what, and what has to be in the note then. */
 const WAYS: ReadonlyArray<
   readonly [name: string, from: string, steps: readonly Step[], want: string]
@@ -187,6 +196,45 @@ const WAYS: ReadonlyArray<
     ],
     `${list('one')}<b>two</b> three more and more`,
   ],
+  [
+    'the same line is typed on in both by turns, while nothing can be written',
+    line('alpha'),
+    [
+      FULL,
+      ['type', ' bravo'],
+      PAUSE,
+      ['go', 1],
+      ['caret', 0],
+      ['type', ' charlie'],
+      PAUSE,
+      ['go', 0],
+      ['caret', 0],
+      ['type', ' delta'],
+      PAUSE,
+      ...ROOM,
+    ],
+    line('alpha bravo charlie delta'),
+  ],
+  [
+    'what was typed while nothing can be written is taken out in the other place',
+    line('one', 'two'),
+    [
+      FULL,
+      ['caret', 0],
+      ['type', ' more'],
+      PAUSE,
+      ['go', 1],
+      ['select', 0, 3, 8],
+      ['key', 'Backspace'],
+      PAUSE,
+      ['go', 0],
+      ['caret', 1],
+      ['type', ' end'],
+      PAUSE,
+      ...ROOM,
+    ],
+    line('one', 'two end'),
+  ],
 ];
 
 /**
@@ -301,11 +349,13 @@ async function stays(
  *   isBoth: both are typed in before either hears of the other, which takes two
  * people. Then a line that both changed can be there as each has it, and one
  * that was taken out stays when the other one was typing in it (together.ts).
+ *   hasFull: now and then nothing can be written for a while.
  */
 async function rounds(
   two: Two,
-  [isBoth, starts, from, to]: readonly [
+  [isBoth, hasFull, starts, from, to]: readonly [
     isBoth: boolean,
+    hasFull: boolean,
     starts: readonly string[],
     from: number,
     to: number,
@@ -328,7 +378,13 @@ async function rounds(
     let at = any(2);
     two.front(at);
     const lines = () => two.page(at).childNodes.length;
+    let isFull = false;
     for (let k = 0; k < 14; k++) {
+      if (hasFull && !any(5)) {
+        isFull = !isFull;
+        two.full(isFull);
+        said.push(isFull ? 'full' : 'not full');
+      }
       if (isBoth) {
         at = any(2);
         two.front(at);
@@ -382,7 +438,8 @@ async function rounds(
       said.push(`${what} ${word}`);
       await two.tick([0, 100, 300, 800, 1500][any(5)] ?? 0);
     }
-    await two.tick(8000);
+    two.full(false);
+    await two.tick(hasFull ? 12_000 : 8000);
     const before = two.saves();
     await two.tick(8000);
     const words = inNote(two.note());
@@ -523,19 +580,21 @@ export const run: WindowTest['run'] = async t => {
     '',
     `${line('b0z')}${list('b1z', 'b2z')}${line('b3z')}`,
   ];
-  const [from, to] = (process.env['PT_ROUNDS'] ?? '1,40')
-    .split(',')
-    .map(Number);
-  for (const [isBoth, name] of [
-    [false, 'one and then the other, nothing is gone, twice, or back'],
-    [true, 'both at once, nothing is gone, and it comes to rest'],
+  const asked = process.env['PT_ROUNDS']?.split(',');
+  for (const [isBoth, hasFull, name] of [
+    [false, false, 'one and then the other, nothing is gone, twice, or back'],
+    [true, false, 'both at once, nothing is gone, and it comes to rest'],
+    [false, true, "one and then the other, while it often can't be written"],
+    [true, true, "both at once, while it often can't be written"],
   ] as const) {
     const T = Date.now();
     const wrong = await both.run(rounds, [
       isBoth,
+      hasFull,
       starts,
-      Number(from),
-      Number(to),
+      Number(asked?.[0] ?? 1),
+      // the test's own time has to do for all of them, also on a slow computer
+      Number(asked?.[1] ?? (hasFull ? 20 : 40)),
     ] as const);
     say(
       !wrong.length,

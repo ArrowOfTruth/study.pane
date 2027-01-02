@@ -17,7 +17,7 @@ import kotlin.math.abs
 /**
  * What the pen writes is saved, also when the ink library never hands it over.
  *
- * It's still seen then, so nobody would know. What doesn't come in two seconds is put on its page
+ * It's still seen then, so nobody would know. What doesn't come in half a second is put on its page
  * without the library, and if that can't be done, the wksht doesn't close without asking.
  */
 internal class Giving(private val on: Inside) {
@@ -38,6 +38,24 @@ internal class Giving(private val on: Inside) {
     home()
     asks()
     marks()
+    on.close(its.screen)
+  }
+
+  /** Without any save: what the library keeps is on its page half a second after the pen lifts. */
+  fun soon() {
+    for (pen in PENS) {
+      waits(isOn = true)
+      draws(pen)
+      val up = SystemClock.uptimeMillis()
+      on.wait("$pen: it's on its page") { !its.desk.isOnItsWay() }
+      val so = SystemClock.uptimeMillis() - up
+      check(so < SOON) { "$pen: only after $so ms" }
+      isMade()
+      arrives(pen)
+      waits(isOn = false) // now it hands it over after all
+      SystemClock.sleep(LATER)
+      arrives("$pen, handed over after that")
+    }
     on.close(its.screen)
   }
 
@@ -241,6 +259,9 @@ internal class Giving(private val on: Inside) {
 
     /** A save rounds each side to a whole point. */
     const val NEAR = 1.5f
+
+    /** By when it has to be there, in ms: half a second, and some for a tablet that's busy. */
+    const val SOON = 950L
 
     /** Longer than the library waits by itself, in ms. */
     const val LATER = 1000L

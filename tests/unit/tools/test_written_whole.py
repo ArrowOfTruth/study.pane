@@ -23,7 +23,8 @@ KOTLIN = re.compile(
     r'\.(writeText|writeBytes|appendText|appendBytes|bufferedWriter|printWriter|outputStream|'
     r'copyTo|copyRecursively|renameTo)\(|\b(FileOutputStream|FileWriter|openFileOutput)\(|'
     r'\bFiles\.(move|copy|write\w*|newOutputStream|newBufferedWriter)\(|'
-    r'ParcelFileDescriptor\.open\((?!.*READ_ONLY)|RandomAccessFile\([^)]*"rw'
+    r'ParcelFileDescriptor\.open\((?!.*READ_ONLY)|RandomAccessFile\([^)]*"rw|'
+    r'\bFileChannel\.open\('
 )
 WRITES = {'write_text', 'write_bytes', 'save', 'rename', 'copy', 'copy2', 'copyfile', 'move'}
 
@@ -53,6 +54,10 @@ RIGHT = (
     ('Store.kt', 'part.writeText(text)', BESIDE),
     ('Store.kt', 'Files.move(', 'this is the one way itself'),
     ('Drive.kt', 'to.outputStream()', BESIDE),
+    # Each stroke goes at its end, as the pen lifts. One that was cut short there fails its own
+    # check, and is left out (JournalFormat). It's in the app's own folder, and never syncs
+    ('FileJournalDisk.kt', 'FileChannel.open(file.toPath()', 'a journal only gets longer'),
+    ('FileJournalDisk.kt', 'FileChannel.open(', BESIDE),
     ('Follow.kt', 'part.writeText(text)', BESIDE),
     ('Kept.kt', 'from.copyTo(part', BESIDE),
     ('Known.kt', 'part.writeText(text)', BESIDE),

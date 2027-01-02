@@ -901,11 +901,7 @@ function start() {
     if (!now.length) return [];
     const over = Promise.all(
       now.map(async ([k, x]) => {
-        const wrong = await x.save();
-        unsaved[k] = wrong.map(
-          p =>
-            `Couldn't save your ${x.kind.what} (${p}). ${x.isAlways ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`,
-        );
+        unsaved[k] = (await x.save()).map(p => couldNot(x, p));
       }),
     );
     const before = problemsNow();
@@ -916,14 +912,25 @@ function start() {
     return now.flatMap(([k]) => unsaved[k] ?? []);
   }
   /**
-   * All of it is saved, and only the file that kept it on this computer meanwhile
-   * is still there, since a program holds it. No window has to know of a try.
+   * Nothing new waits, and only a file that kept something on this computer is
+   * still there, since a program holds it. No window has to know of a try.
    */
-  async function tidy(k: string, x: {tidy: () => Promise<boolean>}) {
-    if (!(await x.tidy()) || !unsaved[k]?.length) return;
-    unsaved[k] = [];
-    tellAll();
+  async function tidy(
+    k: string,
+    x: Unsaved & {tidy: () => Promise<string[] | null>},
+  ) {
+    const wrong = await x.tidy();
+    if (!wrong) return;
+    const before = problemsNow();
+    unsaved[k] = wrong.map(p => couldNot(x, p));
+    if (problemsNow() !== before) tellAll();
   }
+  interface Unsaved {
+    readonly kind: {readonly what: string};
+    readonly isAlways: boolean;
+  }
+  const couldNot = ({kind, isAlways}: Unsaved, problem: string) =>
+    `Couldn't save your ${kind.what} (${problem}). ${isAlways ? "They're kept on this computer, and the pane" : 'The pane'} will try again.`;
   const problemsNow = () => JSON.stringify(Object.values(unsaved).flat());
 
   /** Each typed note is a page to read too, in the course's product/notes/. */
