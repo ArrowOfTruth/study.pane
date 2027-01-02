@@ -98,6 +98,30 @@ void test("closing its page doesn't drop it, and it shows when the note is opene
   assert.equal(t.written(), '<div>kept late</div>');
 });
 
+void test("a note opened on the tablet while this device's file can't be read takes nothing away that it didn't show", () => {
+  const t = app();
+  const page = t.page();
+  assert.equal(page.keep('notes', C, change('<div>before</div>', 10)), '');
+  const open = () => notes.gather(page.files('notes', C)).notes[DAY];
+  t.shut = true;
+  assert.equal(open(), undefined, "it can't be shown");
+  page.keep('notes', C, change('<div>since</div>', 20));
+  const given = open();
+  page.keep(
+    'notes',
+    C,
+    change('<div>and on</div>', 30, given?.at ?? 0, given?.saw ?? {}),
+  );
+  t.shut = false;
+  assert.equal(page.stopped('notes'), '');
+  const html = sure(t.written());
+  assert.deepEqual(
+    ['before', 'since', 'and on'].map(x => times(html, x)),
+    [1, 1, 1],
+    html,
+  );
+});
+
 void test('an older try never goes over a newer one', () => {
   const t = app();
   const [main, beside] = [t.page(), t.page()];

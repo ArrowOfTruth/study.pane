@@ -29,6 +29,12 @@
 //                      change, as has() says it
 //   times(d, alone)    what came late is in d and not in alone. The rest gets the
 //                      time it has in alone: that's the one a page was given
+//   part(d, waits, me, others)  what a page is given when the file can't be read: d
+//                      is only what waits. others: the other devices' files
+//   low(change, part, me)  the change, which says what its page had really seen of
+//                      the file, if it was given that
+//   apart(d, part)     with all of it in d, its time is another than any that such a
+//                      page was given, so the two are told from each other
 //   has(d, key)        what the file has of one of the things that wait, for was
 //   both(d, other, me) put another version of this same device's file in it: it
 //                      was changed in two folders at once. Nothing you did in
@@ -43,6 +49,22 @@
 /** What a file had of something: for each text, when it was typed, and its sum. */
 export type Was = Readonly<
   Record<string, ReadonlyArray<readonly [at: number, sum: number]>>
+>;
+/**
+ * What pages were given of something while the file couldn't be read, so only what
+ * waited. at: its time then. saw: up to when the file was seen all the same, by
+ * what waited or by another device. its: each text, as when it was typed and its
+ * sum.
+ */
+export type Parts = Readonly<
+  Record<
+    string,
+    ReadonlyArray<{
+      readonly at: number;
+      readonly saw: number;
+      readonly its: ReadonlyArray<readonly [typed: number, sum: number]>;
+    }>
+  >
 >;
 /** A kind of what's yours: D is what its file has, C a change, W what waits. */
 export interface Kind<D, C, W> {
@@ -68,6 +90,14 @@ export interface Kind<D, C, W> {
     },
   ) => W[];
   readonly times?: (d: D, alone: D) => void;
+  readonly part?: (
+    d: D,
+    waits: readonly W[],
+    me: string,
+    others: readonly D[],
+  ) => Parts;
+  readonly low?: (change: C, part: Parts, me: string) => C;
+  readonly apart?: (d: D, part: Parts) => void;
   readonly given?: (late: W, change: C, me: string) => Was;
   readonly both: (d: D, other: D, me: string) => void;
   readonly mark: (d: D) => unknown;

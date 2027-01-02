@@ -20,11 +20,15 @@ export function app() {
     full: false,
     // what's written is there, and is called failed all the same
     unsure: false,
+    // what's there can't be read for a while
+    shut: false,
     others: [] as DeviceFile[],
   };
-  const device: Omit<YoursDevice, 'stampOf'> = {
+  const device: Omit<YoursDevice, 'mine' | 'stampOf'> & {
+    mine: (course: string) => string | null;
+  } = {
     name: () => 'tab',
-    mine: course => its.files[course] ?? '',
+    mine: course => (its.shut ? null : (its.files[course] ?? '')),
     keep: (course, text) => {
       if (!its.full) its.files[course] = text;
       return !its.full && !its.unsure;
@@ -39,7 +43,7 @@ export function app() {
     files: (course, ext) =>
       JSON.stringify([
         ...(its.files[course + ext]
-          ? [{device: 'tab', text: its.files[course + ext]}]
+          ? [{device: 'tab', text: its.shut ? '' : its.files[course + ext]}]
           : []),
         ...its.others,
       ]),
