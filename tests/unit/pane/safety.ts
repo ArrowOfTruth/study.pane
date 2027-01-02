@@ -176,7 +176,6 @@ void test("no other page is taken for the pane's own", () => {
     `${pages}/../other.html`,
     `${pages}/%2e%2e/other.html`,
     `${pages}/..%2Fother.html`,
-    `${pages}/..%5Cother.html`,
     // not written as an address writes it: it leads to no file
     `${pages}/100%.html`,
     // an address with a host: another computer's file
@@ -189,6 +188,22 @@ void test("no other page is taken for the pane's own", () => {
     '',
   ]) {
     assert.ok(!isOwnPage(url, HARD), url);
+  }
+});
+
+// the pane runs on Windows, where a \\ parts folders. On Linux, where this runs
+// too, it's a letter of a file's name, so the addresses are read as on Windows
+void test("no address with a %5C leads out of the folder of the pane's pages", () => {
+  const pages = String.raw`C:\pane\built`;
+  const own = 'file:///C:/pane/built';
+  assert.ok(isOwnPage(`${own}/main.html`, pages, true));
+  for (const url of [
+    `${own}/..%5Cother.html`,
+    `${own}/..%5C..%5Cother.html`,
+    `${own}/%2E%2E%5Cother.html`,
+    `${own}/..%2Fother.html`,
+  ]) {
+    assert.ok(!isOwnPage(url, pages, true), url);
   }
 });
 

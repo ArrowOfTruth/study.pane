@@ -17,9 +17,9 @@ export const pageAddress = (file: string, query?: Record<string, string>) => {
 };
 
 /** The file on this computer that an address leads to, or null if none. */
-export const fileOf = (url: string) => {
+export const fileOf = (url: string, windows?: boolean) => {
   try {
-    return fileURLToPath(url);
+    return fileURLToPath(url, {windows});
   } catch {
     // such as one with a %2F, or a % that begins no sign. One with a host is
     // another computer's file: on Windows that's given, and isn't in a folder
@@ -33,9 +33,14 @@ export const fileOf = (url: string) => {
  * file it leads to is compared, not the address as it's written, since one
  * file's address can be written in more than one way: Chromium leaves a ~ as it
  * is, and Node writes %7E.
+ *
+ * windows: how the address and the folder are read, by default as this computer
+ * does. A test gives it, so that what Windows refuses is tried everywhere.
  */
-export const isOwnPage = (url: string, pages: string) =>
-  !!fileOf(url)?.startsWith(path.join(pages, path.sep));
+export const isOwnPage = (url: string, pages: string, windows?: boolean) => {
+  const its = windows === undefined ? path : windows ? path.win32 : path.posix;
+  return !!fileOf(url, windows)?.startsWith(its.join(pages, its.sep));
+};
 
 /**
  * Whether a file is in this folder, however deep. A folder beside it whose name
