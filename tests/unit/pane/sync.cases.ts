@@ -101,7 +101,7 @@ void test('the computer decides every case as the table says', () => {
       const [here = null, base = null, there = null] = r.files
         .split(' ')
         .map(x => (x === '-' ? null : x));
-      const does = decide(here, base, there);
+      const does = decide(here, base, there, r.own);
       return does === r.do
         ? []
         : [`${named(r)}: ${does}, and the table says ${r.do}`];

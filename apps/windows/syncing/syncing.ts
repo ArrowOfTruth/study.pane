@@ -25,7 +25,7 @@ import {
   passed,
 } from './cloud.ts';
 import {NONE, isLog, why} from '../device.log.ts';
-import {joined} from '../progress.ts';
+import {joined} from './own.ts';
 import {OWN, courses} from '../where.ts';
 import {copied, copy, into, wholeLater, named, ready, whole} from '../whole.ts';
 import {readOwn, wordsOf} from '../../shared/rules/sure.ts';

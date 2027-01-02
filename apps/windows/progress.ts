@@ -52,32 +52,6 @@ const folderName = (s: string) =>
 const said = <D>(kind: Pick<Kind<D, never, never>, 'text'>, d: D) =>
   kind.text ? kind.text(d) : `${JSON.stringify(d, null, 1)}\n`;
 
-/**
- * One device's own file from two versions of it, a and b, as text. at: its place
- * in the courses' folder. Null when it isn't such a file, or when they can't be
- * joined: one makes no sense, or a newer version of the pane wrote it.
- */
-function joined(at: string, a: string, b: string) {
-  const [, me, name] =
-    /^study\.pane\/cloud\.sync\/progress\/devices\/([^/]+)\/([^/]+)\.json$/.exec(
-      at,
-    ) ?? [];
-  if (!me || !name) return null;
-  const kinds = Object.values(YOURS);
-  const kind =
-    kinds.find(k => k.ext && name.endsWith(k.ext)) ??
-    sure(kinds.find(k => !k.ext));
-  const mine = fs.readFileSync(a, 'utf8');
-  const other = fs.readFileSync(b, 'utf8');
-  try {
-    const d = kind.parse(mine);
-    kind.both(d, kind.parse(other), me);
-    return said(kind, d);
-  } catch {
-    return null;
-  }
-}
-
 /** The text of a file, or null if it isn't there. It throws when it can't be read. */
 function read(file: string) {
   try {
@@ -1191,4 +1165,4 @@ class Progress {
   }
 }
 
-export {Progress, folderName, joined};
+export {Progress, folderName, said};

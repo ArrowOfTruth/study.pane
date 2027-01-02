@@ -11,6 +11,8 @@ internal object Choices {
   private const val MINE = "mine"
   private const val THEIRS = "theirs"
   private const val BOTH = "both"
+  private const val OLDER = """{"n":1}"""
+  private const val NEWER = """{"n":2}"""
 
   /** The first stroke that's written with Devices.write. */
   private const val STROKE = "s928ux1"
@@ -34,6 +36,7 @@ internal object Choices {
     notesGoUp(isFirst = true)
     notesGoUp(isFirst = false)
     notesGo()
+    for (isOlder in listOf(true, false)) ownStays(isOlder)
   }
 
   /** Makes these devices, with two wkshts on each, and nothing happening by itself. */
@@ -350,6 +353,26 @@ internal object Choices {
       "both are in OneDrive: $there"
     }
     nothingLeft(its, "saved beside a newer one")
+    all.clear()
+  }
+
+  // ---- what only this device writes
+
+  /** Its own progress is an older one again in OneDrive, or gone: the one here goes up. */
+  private fun ownStays(isOlder: Boolean) {
+    val all = devices(A, B)
+    val path = Devices.progress(A)
+    for (text in listOf(OLDER, NEWER)) {
+      all[A].progress(course = Devices.COURSE, text = text)
+      syncAll(all)
+    }
+    if (isOlder) all.cloud.put(path = path, text = OLDER) else all.cloud.remove(path)
+    sync(all, B)
+    expect(all[B].files()[path] == OLDER.takeIf { isOlder }) { "the other one follows OneDrive" }
+    syncAll(all)
+    for (files in listOf(all[A].files(), all.cloud.files(), all[B].files())) {
+      expect(files[path] == NEWER) { "a device's own stays: ${files[path]}" }
+    }
     all.clear()
   }
 

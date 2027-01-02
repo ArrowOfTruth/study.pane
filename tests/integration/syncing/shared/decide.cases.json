@@ -2,15 +2,14 @@
   "about": [
     "What the computer's decide() (apps/windows/syncing/cloud.ts) and the tablet's (Rules.decide, Rules.kt) do in every case. Each side's unit test asks its own.",
     "files: the one here, what both had the last time they were the same, and the one in OneDrive. The same letter is the same check value, and - is no file.",
-    "yours and own: whose file it is, as Rules.kt has it. The computer's decide() isn't told, and its every file is yours.",
+    "yours and own: whose file it is, as Rules.kt has it. The computer's every file is yours.",
     "A row holds for both, unless it says only for which side, and why."
   ],
   "why": {
     "no.such.file": "The computer has no file that isn't yours: what's in its folder is made and filed there, and goes up. What isn't yours on the tablet (Rules.yours) is never sent: it follows OneDrive.",
     "removed.here": "The computer takes away in OneDrive what was removed on it, since that's where files are filed and renamed. The tablet never deletes in OneDrive: what's gone here comes down again.",
     "gone.there": "Changed here, and gone from OneDrive. The computer keeps the changed one, and puts it back. The tablet asks: Keep it, or Delete it here. Neither loses anything.",
-    "own.after": "Its own file, changed on both sides. Both send theirs: the computer after decide() (Cloud.its), the tablet inside it.",
-    "to.be.decided": "A known difference, to be decided. Its own file, changed or gone in OneDrive only: the computer follows OneDrive, and the tablet sends its own."
+    "never.the.same": "Its own file, there on both sides, and never the same before. The computer asks: the one here can be a new one with next to nothing in it. The tablet sends its own."
   },
   "rows": [
     {"files": "- - -", "yours": true, "own": false, "do": "forget"},
@@ -62,22 +61,7 @@
     {"files": "a - -", "yours": true, "own": true, "do": "up"},
     {"files": "- a -", "yours": true, "own": true, "do": "forget"},
     {"files": "- - a", "yours": true, "own": true, "do": "down"},
-    {
-      "files": "a a -",
-      "yours": true,
-      "own": true,
-      "do": "drop",
-      "only": "computer",
-      "why": "to.be.decided"
-    },
-    {
-      "files": "a a -",
-      "yours": true,
-      "own": true,
-      "do": "up",
-      "only": "tablet",
-      "why": "to.be.decided"
-    },
+    {"files": "a a -", "yours": true, "own": true, "do": "up"},
     {"files": "a b -", "yours": true, "own": true, "do": "up"},
     {"files": "a - a", "yours": true, "own": true, "do": "same"},
     {
@@ -86,7 +70,7 @@
       "own": true,
       "do": "ask",
       "only": "computer",
-      "why": "own.after"
+      "why": "never.the.same"
     },
     {
       "files": "a - b",
@@ -94,7 +78,7 @@
       "own": true,
       "do": "up",
       "only": "tablet",
-      "why": "own.after"
+      "why": "never.the.same"
     },
     {
       "files": "- a a",
@@ -114,40 +98,10 @@
     },
     {"files": "- a b", "yours": true, "own": true, "do": "down"},
     {"files": "a a a", "yours": true, "own": true, "do": "same"},
-    {
-      "files": "a a b",
-      "yours": true,
-      "own": true,
-      "do": "down",
-      "only": "computer",
-      "why": "to.be.decided"
-    },
-    {
-      "files": "a a b",
-      "yours": true,
-      "own": true,
-      "do": "up",
-      "only": "tablet",
-      "why": "to.be.decided"
-    },
+    {"files": "a a b", "yours": true, "own": true, "do": "up"},
     {"files": "a b a", "yours": true, "own": true, "do": "same"},
     {"files": "a b b", "yours": true, "own": true, "do": "up"},
-    {
-      "files": "a b c",
-      "yours": true,
-      "own": true,
-      "do": "ask",
-      "only": "computer",
-      "why": "own.after"
-    },
-    {
-      "files": "a b c",
-      "yours": true,
-      "own": true,
-      "do": "up",
-      "only": "tablet",
-      "why": "own.after"
-    },
+    {"files": "a b c", "yours": true, "own": true, "do": "up"},
     {
       "files": "- - -",
       "yours": false,
