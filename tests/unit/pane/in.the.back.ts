@@ -434,6 +434,108 @@ void test('another file put there in the same moment and of the same size is see
   assert.equal(fs.readFileSync(f, 'utf8'), '2.');
 });
 
+void test('another program writes twice within one tick of the clock: what it wrote last is seen, and a file from before is not read for that', async t => {
+  const d = folder(t);
+  const disk = slow(t);
+  const f = path.join(d, 'a.json');
+  // a time to come is as new as can be, however slow this computer is
+  const tick = new Date(Date.now() + 60_000);
+  const other = (x: string) => {
+    fs.writeFileSync(f, x);
+    fs.utimesSync(f, tick, tick);
+    return fs.statSync(f, {bigint: true});
+  };
+  const was = other('1');
+  const over = wholeLater(f, () => `${fs.readFileSync(f, 'utf8')}.`);
+  const part = await disk.next('a.json', true);
+  const now = other('2');
+  assert.deepEqual(
+    [now.ino, now.size, now.mtimeNs],
+    [was.ino, was.size, was.mtimeNs],
+    'nothing but what is in it says so',
+  );
+  part.go();
+  await disk.all(over);
+  assert.equal(fs.readFileSync(f, 'utf8'), '2.');
+  const before = new Date(Date.now() - 60_000);
+  fs.utimesSync(f, before, before);
+  const reads = t.mock.method(fs, 'readFileSync');
+  await disk.all(wholeLater(f, () => '3'));
+  assert.equal(reads.mock.callCount(), 0);
+});
+
+/**
+ * Another program has this file open from now on: nothing can be put over it,
+ * and if it's held alone, nobody can read it either. paused: what that program
+ * does in the n-th pause of the pane, which waits for it. true: it closes it.
+ */
+function opened(
+  t: TestContext,
+  f: string,
+  isAlone: boolean,
+  paused: (n: number) => boolean,
+) {
+  const its = {isOpen: true, pauses: 0};
+  const {readFileSync, renameSync} = fs;
+  t.mock.method(fs, 'readFileSync', (...a: Parameters<typeof readFileSync>) => {
+    if (its.isOpen && isAlone && a[0] === f) throw error('EBUSY');
+    return readFileSync(...a);
+  });
+  t.mock.method(fs, 'renameSync', (a: string, b: string) => {
+    if (its.isOpen && b === f) throw error('EPERM');
+    renameSync(a, b);
+  });
+  t.mock.method(Atomics, 'wait', () => {
+    if (paused(++its.pauses)) its.isOpen = false;
+    return 'timed-out';
+  });
+  return its;
+}
+
+void test('a program holds a file alone that was just written: it is waited for as any other, and then says what it always said', async t => {
+  for (const [closes, pauses] of [
+    [2, 2],
+    [Infinity, 4],
+  ]) {
+    const disk = slow(t);
+    const f = path.join(folder(t), 'a.json');
+    fs.writeFileSync(f, '1');
+    const tick = new Date(Date.now() + 60_000);
+    fs.utimesSync(f, tick, tick);
+    let asked = 0;
+    const over = wholeLater(f, () => {
+      asked++;
+      return `${fs.readFileSync(f, 'utf8')}.`;
+    });
+    const part = await disk.next('a.json', true);
+    const its = opened(t, f, true, n => n === closes);
+    part.go();
+    const wrong = await disk.all(over).catch(String);
+    assert.equal(wrong, closes === 2 ? null : 'Error: EPERM');
+    assert.deepEqual([asked, its.pauses], [1, pauses]);
+    t.mock.restoreAll();
+    assert.equal(fs.readFileSync(f, 'utf8'), closes === 2 ? '1.' : '1');
+  }
+});
+
+void test('a program has a file open as another is put in its place, and writes in it before it closes it: that is not lost', async t => {
+  const disk = slow(t);
+  const f = path.join(folder(t), 'a.json');
+  fs.writeFileSync(f, '1');
+  const before = new Date(Date.now() - 60_000);
+  fs.utimesSync(f, before, before);
+  const over = wholeLater(f, () => `${fs.readFileSync(f, 'utf8')}.`);
+  const part = await disk.next('a.json', true);
+  const its = opened(t, f, false, n => {
+    if (n === 1) fs.writeFileSync(f, '2');
+    return n === 2;
+  });
+  part.go();
+  await disk.all(over);
+  assert.equal(fs.readFileSync(f, 'utf8'), '2.');
+  assert.ok(!its.isOpen);
+});
+
 void test('however often it fails while you go on, what waits is one part, and is in one save at a time', async t => {
   const d = folder(t);
   const disk = slow(t);
