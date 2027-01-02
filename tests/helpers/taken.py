@@ -71,6 +71,7 @@ SAME_DAY = frozenset(
         'sections',
         'semester',
         'shading',
+        'starts',
         'stays',
         'stays_late',
         'studies',
