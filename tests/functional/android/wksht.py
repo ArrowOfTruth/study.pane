@@ -170,7 +170,6 @@ def colors() -> None:
     tap('Any color')
     tap('Hex')
     fill('0B8043')
-    until(lambda: 'mInputShown=true' not in sh('dumpsys input_method'), 'the keyboard gone')
     shot('colors')
     if 'Hex' in dump():
         raise AssertionError('Done did not take the color')

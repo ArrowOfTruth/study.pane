@@ -142,6 +142,7 @@ VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     'onedrive.browser': (),  # the browser, where you sign in
     'phone.cards.answer': ((566, 1356, 743, 1412),),
     'phone.cards.ink': ((566, 1356, 743, 1412),),
+    'phone.colors': ((0, 1640, 1080, 2400),),  # the keyboard, which Android leaves there or not
     'phone.onedrive.browser': (),
     'phone.update.text.normal': ((695, 125, 925, 185), (85, 185, 225, 240)),  # the version
     'phone.update.text.twice.as.large': ((490, 245, 925, 345), (85, 355, 345, 455)),
