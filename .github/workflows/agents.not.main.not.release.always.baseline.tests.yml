@@ -261,7 +261,7 @@ jobs:
           path: app/measured.apk
 
   inside:
-    name: 'Android tablet ${{ matrix.n }} of 6: tests from inside the app'
+    name: 'Android tablet ${{ matrix.n }} of 9: tests from inside the app'
     needs: [had, scripts, rules, build] # no tablet starts after a unit test that failed
     if: needs.had.outputs.passed != 'true'
     runs-on: ubuntu-latest
@@ -269,7 +269,7 @@ jobs:
     strategy:
       fail-fast: false # every fault is told at once
       matrix:
-        n: [1, 2, 3, 4, 5, 6] # SHARES in tools/release/github.py
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9] # SHARES in tools/release/github.py
     steps:
       - name: get the code
         uses: actions/checkout@v7
@@ -298,7 +298,7 @@ jobs:
           PANE_FAILED: '${{ runner.temp }}/failed'
           PANE_RESULTS: '${{ runner.temp }}/results.jsonl'
         run: |
-          its=$(python3 tools/release/github.py share "$N/6")
+          its=$(python3 tools/release/github.py share "$N/9")
           read -ra names <<< "$its"
           [ ${#names[@]} = 0 ] || timeout -k 20 1000 python3 tests/run.py "${names[@]}" --tablets 1 --apk app/measured.apk
       - name: keep which tests passed, and each try that failed, to count them

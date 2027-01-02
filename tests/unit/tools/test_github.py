@@ -989,7 +989,7 @@ class EachPush(GitHub):
         github.main(['share', f'1/{github.SHARES}'])
         self.assertEqual(self.printed.getvalue(), 'integration android inside_film\n')
         self.assertEqual(github.share(f'2/{github.SHARES}'), '')
-        for bad in ('0/6', '7/6', '1/5'):
+        for bad in ('0/9', '10/9', '1/8'):
             self.stops('is none of them', github.share, bad)
 
     def test_a_run_that_was_started_again(self) -> None:
