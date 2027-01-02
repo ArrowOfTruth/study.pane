@@ -19,9 +19,7 @@ A row holds for both, unless it says `only` for one side, and `why`. These are a
 | Any file that isn't yours on the tablet | has no such file | follows OneDrive | Meant: the computer is where files are made and filed |
 | `- a a`: gone here | `remove`, in OneDrive too | `down`, it comes again | Meant: only the computer takes away in OneDrive |
 | `a b -`, yours: changed here, gone there | `up`, puts it back | `ask`: Keep it, or Delete it here | Meant, and neither loses anything |
-| `a - b`, `a b c`, its own file: changed on both | `ask`, made `up` after `decide()` | `up` | Meant: both send theirs |
-| `a a -`, its own file: gone there | `drop` | `up` | **To be decided** |
-| `a a b`, its own file: changed there | `down` | `up` | **To be decided** |
+| `a - b`, its own file: on both, and never the same before | `ask` | `up` | Meant: the one on the computer can be a new one with next to nothing in it |
 
 ## What `decide()` doesn't settle
 
@@ -31,9 +29,10 @@ These rules are around it, and the table doesn't hold either side to them.
 - With no file or no course left here, nothing is changed in OneDrive.
 - A file that's being written while it's read waits. Temporary and half-written ones never sync.
 - A book or vid that's to be in OneDrive only isn't fetched, and goes from here once OneDrive has it.
-- After `ask`: its own file goes up, what the pane makes for the tablet goes by which is newer, and for the rest you choose.
+- After `ask`: what the pane makes for the tablet goes by which is newer, and for the rest you choose.
 - A file that was only renamed here is renamed in OneDrive.
-- While a new folder is filled for the first time, what isn't there never counts as removed.
+- Its own file, and OneDrive has another one than the last that both had: the two are compared first ([`own.ts`](../../../apps/windows/syncing/own.ts) in the pane, which also says which files are its own). An older one of its own is replaced. What another computer with the same name did, or this one before it was put back to an image, is put together with what's here. Of a note typed in on both sides, one text can give way. So a copy stays of every version that's replaced, OneDrive's too. If nobody can tell, such as with one that's cut off or from a newer version, you choose.
+- While a new folder is filled for the first time, what isn't there never counts as removed, and no file counts as its own yet.
 
 **Only on the tablet** (`Rules.kind` and `Pass`):
 - Only some files come at all. A book or vid you don't want anymore goes from the tablet.

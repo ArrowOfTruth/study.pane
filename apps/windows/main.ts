@@ -49,6 +49,7 @@ import {fileOf, isInside, isOwnPage, pageAddress} from './own.page.ts';
 import {Drive, SCHEME} from './syncing/onedrive.ts';
 import * as pages from './pages.ts';
 import {REPEATS} from './presses.ts';
+import {isOwn, weigh} from './syncing/own.ts';
 import {Progress} from './progress.ts';
 import * as snapshot from './snapshot.ts';
 import {Syncing} from './syncing/syncing.ts';
@@ -195,6 +196,9 @@ const beside = (at: string) => {
   const top = process.env['OneDriveConsumer'] || process.env['OneDrive'];
   return top ? path.join(top, ...at.split('/')) : null;
 };
+/** Whether there's a course with this name. */
+const isCourse = (code: string) =>
+  !!where.its(path.join(where.HOME ?? '', code), 'course.json');
 const makeSyncing = (
   more: Pick<ConstructorParameters<typeof Syncing>[0], 'came' | 'told'>,
 ) =>
@@ -205,7 +209,8 @@ const makeSyncing = (
     using: where.HOME,
     near: beside,
     rules: {
-      its: p => p.startsWith(`${OURS}progress/devices/${me}/`),
+      its: isOwn(me, isCourse),
+      weigh,
       made: p =>
         p.startsWith(`${OURS}tablet/`) && !p.startsWith(`${OURS}tablet/link/`),
     },

@@ -75,7 +75,7 @@ internal class Round(number: Long) : Devices("$number") {
       what < 42 -> {
         val count = done.getOrDefault(who, 0) + 1
         done[who] = count
-        device.progress(course = "test.999", text = """{"n":$count}""")
+        device.progress(course = Devices.COURSE, text = """{"n":$count}""")
       }
       what < 50 -> {
         val its = wkshts(device)
@@ -121,6 +121,10 @@ internal class Round(number: Long) : Devices("$number") {
 
   /** Has the computer build a wksht again, take one away, or make something else. */
   private fun computer() {
+    if (chance(0.2)) {
+      progress()
+      return
+    }
     if (chance(0.3)) {
       pages()
       return
@@ -140,6 +144,20 @@ internal class Round(number: Long) : Devices("$number") {
       if (isBuilt) cloud.put(path = wksht, text = new) else cloud.remove(wksht)
     }
     story += "the computer ${if (isBuilt) "builds" else "takes away"} $wksht"
+  }
+
+  /** Has someone take a device's own progress away in OneDrive, or put an older one back. */
+  private fun progress() {
+    val who = pick(NAMES)
+    val count = done[who] ?: return
+    val isGone = chance(0.5)
+    val older = pick((1..count).toList())
+    if (isGone) {
+      cloud.remove(progress(who))
+    } else {
+      cloud.put(path = progress(who), text = "{\"n\":$older}")
+    }
+    story += "$who's progress is ${if (isGone) "gone" else "number $older again"} in OneDrive"
   }
 
   /**
@@ -265,7 +283,7 @@ internal class Round(number: Long) : Devices("$number") {
     val aside = written - up - given
     expect(aside.isEmpty()) { "left with only a kept copy, though nobody chose that: $aside" }
     for (who in NAMES) {
-      val progress = there["study.pane/cloud.sync/progress/devices/$who/test.999.json"]
+      val progress = there[progress(who)]
       val count = done[who]
       expect(count == null || progress == """{"n":$count}""") {
         "$who's progress isn't the newest in OneDrive"
