@@ -5,6 +5,7 @@ screen changed. Only a test that passed has any, and only when PANE_SCREENS says
 and steady.ts do the same for the windows.
 """
 
+import math
 import os
 import re
 import shutil
@@ -15,10 +16,13 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 WHERE = 'PANE_SCREENS'
-# A screen stands still when three pictures, this many seconds apart, are the same
+# A screen stands still when three pictures are the same. A caret is there this many seconds, and
+# then gone as long. So they're this far apart, or 3 or 5 times as far when one takes longer
 BETWEEN = 0.5
 TRIES = 10
-CARET = 600  # dots: as large as a caret gets on a phone
+# What a caret can't be: this many dots wide, which a letter with one beside it is, or this many
+WIDE = 12
+CARET = 600
 # A morning with classes, and none yet: MMDDhhmmYYYY, as Android's date takes it
 MORNING = '020206002027'
 # Android's own bar at the top stays empty: the time, the battery, the network, and its notices are
@@ -123,6 +127,7 @@ NOT_KEPT = frozenset(
 # over in what's kept. Without a place it isn't kept at all. What a pen writes differs a little: it
 # goes by how soon each of its places comes
 VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
+    'all_drawn': (),  # the pencil's grain, by the pressure of each moment. presses has the screen
     'compare': ((155, 88, 380, 130),),  # when it changed on this device
     'cards.answer': ((1175, 580, 1442, 653),),  # what the pen wrote on the card
     'cards.ink': ((1175, 580, 1442, 653),),
@@ -132,6 +137,7 @@ VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
         (1860, 290, 1920, 350),
         (1860, 550, 1920, 610),
     ),
+    'follows': ((1860, 905, 1920, 998),),  # the handle for scrolling, which goes away by itself
     'lives.before': (),  # as far as a finger scrolled it. lives.after is the same page
     'onedrive.browser': (),  # the browser, where you sign in
     'phone.cards.answer': ((566, 1356, 743, 1412),),
@@ -139,14 +145,17 @@ VARIES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     'phone.onedrive.browser': (),
     'phone.update.text.normal': ((695, 125, 925, 185), (85, 185, 225, 240)),  # the version
     'phone.update.text.twice.as.large': ((490, 245, 925, 345), (85, 355, 345, 455)),
-    'pinches.wksht.after': ((1860, 100, 1920, 195),),  # as far as the fingers moved the page
+    'pinches.txtbk.after': ((1860, 490, 1920, 585),),  # as far as the fingers moved the page
+    'pinches.wksht.after': ((1860, 100, 1920, 195),),
     'replaces': ((1070, 88, 1300, 130),),  # when it was replaced
+    'vid.full': ((0, 0, 1920, 8),),  # which part of the vid was watched
+    'vid.full.tab': ((0, 0, 1920, 8),),
 }
 # What says something else each time wherever it is, by how it begins. Whether a wksht is saved is
 # as wide as its words, so that's painted over as wide as the longest of them
 ANYWHERE = re.compile(
-    r' text="(?P<saved>Saved \d|Saving|Not saved yet)?'
-    r'(?(saved)|(?:Free on this device: |Version \d))[^"]*"[^>]*'
+    r' (?:text|content-desc)="(?P<saved>Saved \d|Saving|Not saved yet)?'
+    r'(?(saved)|(?:Free on this device: |Version \d|Place in the vid))[^"]*"[^>]*'
     r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
 )
 SAVED = 6  # times as wide as it's high
@@ -169,7 +178,10 @@ def differ(a: Image.Image, b: Image.Image) -> bool:
     """
     far = ImageChops.difference(a, b).convert('L').point([255 * (n > 0) for n in range(256)])
     box = far.getbbox()
-    return bool(box) and (far.histogram()[255] > CARET or box[2] >= a.width - 1)
+    if not box:
+        return False
+    dots = far.histogram()[255]
+    return dots > CARET or box[2] - box[0] > WIDE or box[2] >= a.width - 1
 
 
 def blank(i: Image.Image) -> bool:
@@ -183,8 +195,12 @@ def steady(first: Image.Image, take: Callable[[], Image.Image]) -> Image.Image:
     The darker of three in a row, since one of them has the caret.
     """
     last: list[Image.Image] = [first]
+    began = time.monotonic()
     for _ in range(TRIES):
-        time.sleep(BETWEEN)
+        late = time.monotonic() - began
+        rest = BETWEEN * (1 + 2 * math.ceil(max(0, late - BETWEEN) / (2 * BETWEEN))) - late
+        time.sleep(rest)
+        began += late + rest
         last = [*last[-2:], take()]
         if blank(last[-1]):
             continue

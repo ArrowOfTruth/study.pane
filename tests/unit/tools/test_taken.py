@@ -1,5 +1,6 @@
 """Tests of tests/helpers/taken.py: the pictures of a tablet's screens that are kept."""
 
+import itertools
 import os
 from pathlib import Path
 from unittest import mock
@@ -48,8 +49,9 @@ class Taken(Case):
         its = (
             '<n text="Saved 6:01 AM" a="" bounds="[20,10][99,40]" /><n text="Free on this device: '
             '5.2 GB" bounds="[1,2][3,4]" /><n text="Vids: 1 KB" bounds="[5,6][7,8]" />'
+            '<n text="" content-desc="Place in the vid, 15% watched" a="" bounds="[9,1][9,2]" />'
         )
-        want = [(20, 10, 20 + 30 * taken.SAVED, 40), (1, 2, 3, 4)]
+        want = [(20, 10, 20 + 30 * taken.SAVED, 40), (1, 2, 3, 4), (9, 1, 9, 2)]
         self.assertEqual(taken.places(its), want)
         self.assertEqual(taken.places(its.replace('Saved 6:01 AM', 'Saving')), want)
 
@@ -122,6 +124,36 @@ class Still(Case):
         """An app that has just started stands still too, with nothing drawn."""
         ground, whole = Image.new('RGB', (200, 100), 'white'), self.screen(0, 0, 90, 90)
         self.assertEqual(self.kept(*[ground] * 6, whole).tobytes(), whole.tobytes())
+
+    def test_a_letter_with_a_caret_is_waited_for(self) -> None:
+        """What was typed last moves the caret, so the picture before has one in another place."""
+        before, after = self.screen(50, 10, 52, 40), self.screen(50, 30, 64, 40)
+        after.paste('black', (66, 10, 68, 40))
+        self.assertEqual(self.kept(before, after).tobytes(), after.tobytes())
+
+    def test_a_slow_picture_sees_the_caret_too(self) -> None:
+        """Half a second apart, or 1.5 or 2.5: never a whole one, when it's always gone."""
+        for takes in (0.1, 0.5, 0.7, 1.2, 1.9):
+            now, at = [0.0], []
+
+            def rest(seconds: float, now: list[float] = now) -> None:
+                self.assertGreaterEqual(seconds, 0)
+                now[0] += seconds
+
+            def take(
+                now: list[float] = now, at: list[float] = at, takes: float = takes
+            ) -> Image.Image:
+                at.append(now[0])
+                now[0] += takes
+                return self.screen()
+
+            with (
+                mock.patch.object(taken.time, 'sleep', rest),
+                mock.patch.object(taken.time, 'monotonic', lambda now=now: now[0]),
+            ):
+                taken.steady(self.screen(), take)
+            for a, b in itertools.pairwise(at):
+                self.assertAlmostEqual((b - a) % 1, 0.5)
 
     def test_a_caret_is_always_there(self) -> None:
         """Whether it was there or not at the first moment, the picture is the same."""
