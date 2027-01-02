@@ -70,7 +70,7 @@ internal open class Yours(protected val activity: Activity) {
   }
 
   /** Has the other places show what was kept from here, or waits to be. */
-  protected open fun others() = Unit
+  protected open fun others() {}
 
   private companion object {
     /** What the pages call typed notes (apps/shared/rules/notebook.ts). */
